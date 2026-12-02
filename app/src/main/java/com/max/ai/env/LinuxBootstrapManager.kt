@@ -264,8 +264,16 @@ class LinuxBootstrapManager(
     }
 
     private fun relocateTermuxPrefixIfNeeded() {
+        val pkgFile = File(prefixDir, "bin/pkg")
         val sources = File(prefixDir, "etc/apt/sources.list")
-        if (sources.exists() && runCatching { sources.readText().contains("/data/data/com.termux") }.getOrDefault(false)) {
+        val needsPkgReloc = pkgFile.exists() && runCatching {
+            pkgFile.readText().contains("/data/data/com.termux")
+        }.getOrDefault(false)
+        val needsSourcesReloc = sources.exists() && runCatching {
+            sources.readText().contains("/data/data/com.termux")
+        }.getOrDefault(false)
+
+        if (needsPkgReloc || needsSourcesReloc) {
             relocateTermuxPrefix()
         }
     }
@@ -277,21 +285,26 @@ class LinuxBootstrapManager(
         val newHome = homeDir.absolutePath
 
         val targets = listOf(
-            File(prefixDir, "etc/apt"),
-            File(prefixDir, "etc/dpkg"),
-            File(prefixDir, "bin/pkg"),
-            File(prefixDir, "etc/bash.bashrc"),
-            File(prefixDir, "etc/profile")
+            File(prefixDir, "bin"),
+            File(prefixDir, "libexec"),
+            File(prefixDir, "etc")
         )
         targets.forEach { root ->
             if (!root.exists()) return@forEach
             root.walkTopDown().filter { it.isFile && it.length() < 512_000L }.forEach { file ->
                 runCatching {
-                    val text = file.readText()
+                    val bytes = file.readBytes()
+                    // Skip ELF binaries (0x7F 'E' 'L' 'F')
+                    if (bytes.size >= 4 && bytes[0] == 0x7F.toByte() && bytes[1] == 'E'.code.toByte() &&
+                        bytes[2] == 'L'.code.toByte() && bytes[3] == 'F'.code.toByte()
+                    ) {
+                        return@runCatching
+                    }
+                    val text = bytes.toString(Charsets.UTF_8)
                     if (text.contains(oldPrefix) || text.contains(oldHome)) {
-                        file.writeText(
-                            text.replace(oldPrefix, newPrefix).replace(oldHome, newHome)
-                        )
+                        val wasExec = file.canExecute()
+                        file.writeText(text.replace(oldPrefix, newPrefix).replace(oldHome, newHome))
+                        if (wasExec) file.setExecutable(true, false)
                     }
                 }
             }
