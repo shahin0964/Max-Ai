@@ -45,6 +45,17 @@ jobs:
           chmod 755 app/src/main/jniLibs/arm64-v8a/libagy.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libagy.so
 
+      - name: Compile PTY Runner (libagy_pty.so)
+        run: |
+          NDK_CC=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -name "aarch64-linux-android26-clang" | head -n 1)
+          if [ -z "$NDK_CC" ]; then
+            NDK_CC=$(find /usr/local/lib/android/sdk/ndk -name "aarch64-linux-android*-clang" | sort | head -n 1)
+          fi
+          echo "Using NDK compiler: $NDK_CC"
+          "$NDK_CC" -O2 -Wall app/src/main/cpp/agy_pty.c -o app/src/main/jniLibs/arm64-v8a/libagy_pty.so
+          chmod 755 app/src/main/jniLibs/arm64-v8a/libagy_pty.so
+          ls -lh app/src/main/jniLibs/arm64-v8a/libagy_pty.so
+
       - name: Decode Release Keystore from Secret
         run: |
           if [ -z "${{ secrets.KEYSTORE_BASE64 }}" ]; then
@@ -65,20 +76,20 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk output/Max-Ai-v1.1.0-release.apk
+          cp app/build/outputs/apk/release/app-release.apk output/Max-Ai-v1.2.0-release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Max-Ai-Release-APK
-          path: output/Max-Ai-v1.1.0-release.apk
+          path: output/Max-Ai-v1.2.0-release.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: Max Ai v1.1.0 (Inbuilt Antigravity)
+          tag_name: v1.2.0
+          name: Max Ai v1.2.0 (Floating Nav + Antigravity PTY Login)
           generate_release_notes: true
-          files: output/Max-Ai-v1.1.0-release.apk
+          files: output/Max-Ai-v1.2.0-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

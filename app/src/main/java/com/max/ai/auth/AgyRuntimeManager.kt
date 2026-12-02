@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,6 +29,9 @@ class AgyRuntimeManager(private val context: Context) {
     private val agyBinary: File
         get() = File(context.applicationInfo.nativeLibraryDir, "libagy.so")
 
+    private val ptyRunnerBinary: File
+        get() = File(context.applicationInfo.nativeLibraryDir, "libagy_pty.so")
+
     private val tokenFiles: List<File>
         get() = listOf(
             File(agyHomeDir, ".gemini/antigravity-cli/antigravity-oauth-token"),
@@ -50,13 +54,17 @@ class AgyRuntimeManager(private val context: Context) {
         _authStatus.value = if (hasValidToken()) AuthStatus.Ready() else AuthStatus.SignedOut
     }
 
-    fun buildProcessBuilder(vararg args: String): ProcessBuilder {
+    fun buildProcessBuilder(usePty: Boolean = false, vararg args: String): ProcessBuilder {
         val workDir = File(agyHomeDir, "workspace").apply { mkdirs() }
         val tmpDir = File(context.cacheDir, "agy_tmp").apply { mkdirs() }
-        val geminiDir = File(agyHomeDir, ".gemini/antigravity-cli").apply { mkdirs() }
-        if (!geminiDir.exists()) geminiDir.mkdirs()
+        File(agyHomeDir, ".gemini/antigravity-cli").mkdirs()
 
-        val cmd = listOf(agyBinary.absolutePath) + args.toList()
+        val cmd = if (usePty && ptyRunnerBinary.exists() && ptyRunnerBinary.canExecute()) {
+            listOf(ptyRunnerBinary.absolutePath, agyBinary.absolutePath) + args.toList()
+        } else {
+            listOf(agyBinary.absolutePath) + args.toList()
+        }
+
         return ProcessBuilder(cmd).apply {
             directory(workDir)
             redirectErrorStream(true)
@@ -65,6 +73,7 @@ class AgyRuntimeManager(private val context: Context) {
                 put("TMPDIR", tmpDir.absolutePath)
                 put("SSL_CERT_DIR", "/system/etc/security/cacerts")
                 put("GOMEMLIMIT", "1024MiB")
+                put("TERM", "xterm-256color")
                 put("NO_COLOR", "1")
             }
         }
@@ -88,26 +97,45 @@ class AgyRuntimeManager(private val context: Context) {
         _authStatus.value = AuthStatus.SigningIn
 
         signInJob = scope.launch {
+            var sentEnter = false
             var launchedBrowser = false
-            val urlRegex = Regex("""https://accounts\.google\.com/[^\s"'<>]+""")
+            val ansiRegex = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
+            val urlRegex = Regex("""https://accounts\.google\.com/o/oauth2/[^\s"'<>]+""")
 
             try {
-                // Running a lightweight prompt triggers agy's built-in OAuth flow when not signed in
-                val process = buildProcessBuilder(
-                    "-p", "Say ready",
-                    "--output-format", "text",
-                    "--disable-slash-commands"
-                ).start()
+                // Run agy interactively inside PTY so it presents the login method prompt & OAuth URL
+                val process = buildProcessBuilder(usePty = true).start()
                 activeProcess = process
 
-                val outputLines = mutableListOf<String>()
+                val tokenWatcher = launch {
+                    while (!hasValidToken()) {
+                        delay(800)
+                    }
+                    _authStatus.value = AuthStatus.Ready()
+                    delay(1200)
+                    process.destroy()
+                }
+
+                val writer = process.outputStream.bufferedWriter()
+                val recentOutput = StringBuilder()
+
                 process.inputStream.bufferedReader().use { reader ->
                     while (true) {
                         val line = reader.readLine() ?: break
-                        outputLines.add(line)
+                        val cleanLine = ansiRegex.replace(line, "").trim()
+                        if (cleanLine.isNotEmpty()) {
+                            recentOutput.appendLine(cleanLine)
+                        }
+
+                        if (!sentEnter && cleanLine.contains("Select login method", ignoreCase = true)) {
+                            sentEnter = true
+                            delay(250)
+                            writer.write("\r")
+                            writer.flush()
+                        }
 
                         if (!launchedBrowser) {
-                            val match = urlRegex.find(line)
+                            val match = urlRegex.find(cleanLine)
                             if (match != null) {
                                 launchedBrowser = true
                                 _openBrowserUrl.emit(match.value)
@@ -116,15 +144,17 @@ class AgyRuntimeManager(private val context: Context) {
 
                         if (hasValidToken()) {
                             _authStatus.value = AuthStatus.Ready()
+                            break
                         }
                     }
                 }
 
+                tokenWatcher.cancel()
                 process.waitFor()
                 if (hasValidToken()) {
                     _authStatus.value = AuthStatus.Ready()
                 } else {
-                    val tail = outputLines.takeLast(3).joinToString(" ").trim()
+                    val tail = recentOutput.lines().filter { it.isNotBlank() }.takeLast(3).joinToString(" ")
                     _authStatus.value = AuthStatus.Error(
                         if (tail.isNotBlank()) tail else "Sign-in did not complete. Please try again."
                     )
@@ -168,6 +198,7 @@ class AgyRuntimeManager(private val context: Context) {
 
         runCatching {
             val process = buildProcessBuilder(
+                usePty = false,
                 "-p", prompt,
                 "--output-format", "text",
                 "--disable-slash-commands"
@@ -176,11 +207,10 @@ class AgyRuntimeManager(private val context: Context) {
             val output = process.inputStream.bufferedReader().use { it.readText() }
             val exitCode = process.waitFor()
 
-            // Filter out glog/zerog initialization lines
             val cleaned = output.lines()
                 .filterNot { line ->
                     line.startsWith("ERROR: logging before google.Init:") ||
-                        line.startsWith("I") && line.contains("server_zerog.go")
+                        (line.startsWith("I") && line.contains("server_zerog.go"))
                 }
                 .joinToString("\n")
                 .trim()
