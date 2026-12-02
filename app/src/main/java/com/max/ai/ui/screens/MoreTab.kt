@@ -3,7 +3,6 @@ package com.max.ai.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,25 +10,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.ListAlt
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,10 +44,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.max.ai.agent.AgentMode
 import com.max.ai.auth.AuthStatus
+import com.max.ai.core.PermissionSnapshot
+import com.max.ai.env.EnvRunState
+import com.max.ai.env.LinuxEnvironmentStatus
+import com.max.ai.env.UbuntuStatus
+import com.max.ai.mcp.McpHealthStatus
+import com.max.ai.mcp.McpServerRuntimeState
 import com.max.ai.ui.theme.MaxColors
 
 @Composable
@@ -54,325 +62,316 @@ fun MoreTab(
     selectedMode: AgentMode,
     isTtsEnabled: Boolean,
     authStatus: AuthStatus,
+    linuxStatus: LinuxEnvironmentStatus,
+    ubuntuStatus: UbuntuStatus,
+    mcpServers: List<McpServerRuntimeState>,
+    permissions: PermissionSnapshot,
+    activeTasksCount: Int,
+    activePluginsCount: Int,
+    logsCount: Int,
     onModeSelected: (AgentMode) -> Unit,
     onToggleTts: () -> Unit,
     onOpenAntigravityAccount: () -> Unit,
     onNavigateRoute: (MoreRoute) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val onlineMcpCount = mcpServers.count { it.status == McpHealthStatus.ONLINE }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "More",
+            text = "Settings & Tools",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = MaxColors.TextPrimary
-        )
-        Text(
-            text = "Settings, Max Ai Core & Antigravity Engine",
-            fontSize = 12.sp,
-            color = MaxColors.TextMuted
+            color = MaxColors.TextPrimary,
+            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 1. Settings Section
-        SectionLabel("SETTINGS")
-        GroupedCard {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconBox(Icons.Rounded.VolumeUp, MaxColors.OfflineEmerald)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Voice Output (TTS)", color = MaxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Speak Max Ai replies aloud", color = MaxColors.TextMuted, fontSize = 12.sp)
-                }
-                Switch(
-                    checked = isTtsEnabled,
-                    onCheckedChange = { onToggleTts() },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaxColors.ObsidianBg,
-                        checkedTrackColor = MaxColors.OfflineEmerald
-                    )
-                )
-            }
-
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBox(Icons.Rounded.Settings, MaxColors.OnlineCyan)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text("Execution Mode", color = MaxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Choose Offline-first, Online, or Auto routing", color = MaxColors.TextMuted, fontSize = 12.sp)
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AgentMode.entries.forEach { mode ->
-                        val active = mode == selectedMode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) MaxColors.OnlineCyan.copy(alpha = 0.18f) else MaxColors.SurfaceCard)
-                                .border(
-                                    1.dp,
-                                    if (active) MaxColors.OnlineCyan else MaxColors.BorderSubtle,
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable { onModeSelected(mode) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = mode.label,
-                                color = if (active) MaxColors.OnlineCyan else MaxColors.TextMuted,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 2. Max Ai Section
-        SectionLabel("MAX AI")
-        GroupedCard {
-            MoreInfoRow(
-                icon = Icons.Rounded.AutoAwesome,
-                tint = MaxColors.OfflineEmerald,
-                title = "Max Ai Core",
-                subtitle = "Offline Voice + Device Actions (v1.3.0)",
-                trailingText = "com.max.ai"
-            )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
-                icon = Icons.Rounded.Bolt,
-                tint = MaxColors.ActionAmber,
-                title = "Developer Dashboard",
-                subtitle = "System health, storage & module status",
-                onClick = { onNavigateRoute(MoreRoute.DASHBOARD) }
-            )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
+        // Group 1: Voice & Routing Preferences
+        MaxGroupedCard {
+            MaxToggleRow(
                 icon = Icons.Rounded.VolumeUp,
                 tint = MaxColors.OfflineEmerald,
+                title = "Voice Output (TTS)",
+                checked = isTtsEnabled,
+                onCheckedChange = { onToggleTts() }
+            )
+            IndentedDivider()
+            MaxChevronRow(
+                icon = Icons.Rounded.Tune,
+                tint = MaxColors.OnlineCyan,
+                title = "Execution Mode",
+                value = selectedMode.label,
+                valueDotColor = when (selectedMode) {
+                    AgentMode.OFFLINE -> MaxColors.OfflineEmerald
+                    AgentMode.ONLINE -> MaxColors.OnlineCyan
+                    AgentMode.AUTO -> MaxColors.OnlineViolet
+                },
+                onClick = {
+                    val modes = AgentMode.entries
+                    val next = modes[(modes.indexOf(selectedMode) + 1) % modes.size]
+                    onModeSelected(next)
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Group 2: Max Ai Core & Automation
+        MaxGroupedCard {
+            MaxChevronRow(
+                icon = Icons.Rounded.Dashboard,
+                tint = MaxColors.ActionAmber,
+                title = "Developer Dashboard",
+                value = "Overview",
+                onClick = { onNavigateRoute(MoreRoute.DASHBOARD) }
+            )
+            IndentedDivider()
+            MaxChevronRow(
+                icon = Icons.Rounded.GraphicEq,
+                tint = MaxColors.OfflineEmerald,
                 title = "Jarvis & Tasks",
-                subtitle = "Hands-free, wake phrase & background tasks",
+                value = if (activeTasksCount > 0) "$activeTasksCount running" else "Ready",
+                valueDotColor = MaxColors.OfflineEmerald,
                 onClick = { onNavigateRoute(MoreRoute.JARVIS) }
             )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
+            IndentedDivider()
+            MaxChevronRow(
                 icon = Icons.Rounded.PhoneAndroid,
                 tint = MaxColors.OnlineCyan,
                 title = "Android Automation",
-                subtitle = "Accessibility, Shizuku, ADB & Root status",
+                value = if (permissions.accessibilityEnabled) "Active" else "Setup",
+                valueDotColor = if (permissions.accessibilityEnabled) MaxColors.OfflineEmerald else MaxColors.ActionAmber,
                 onClick = { onNavigateRoute(MoreRoute.AUTOMATION) }
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Environment & MCP Section
-        SectionLabel("ENVIRONMENT & MCP")
-        GroupedCard {
-            MoreNavRow(
+        // Group 3: Environments, MCP & Extensions
+        MaxGroupedCard {
+            MaxChevronRow(
                 icon = Icons.Rounded.Terminal,
                 tint = MaxColors.OfflineEmerald,
                 title = "Linux Environment",
-                subtitle = "Termux userspace, pkg/apt & terminal",
+                value = linuxStatus.runState.label,
+                valueDotColor = when (linuxStatus.runState) {
+                    EnvRunState.RUNNING -> MaxColors.OfflineEmerald
+                    EnvRunState.ERROR -> MaxColors.ErrorRose
+                    else -> MaxColors.TextMuted
+                },
                 onClick = { onNavigateRoute(MoreRoute.LINUX) }
             )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
+            IndentedDivider()
+            MaxChevronRow(
                 icon = Icons.Rounded.Terminal,
                 tint = MaxColors.OnlineViolet,
                 title = "Ubuntu Manager",
-                subtitle = "Rootless PRoot & optional rooted chroot",
+                value = ubuntuStatus.runState.label,
+                valueDotColor = when (ubuntuStatus.runState) {
+                    EnvRunState.RUNNING -> MaxColors.OfflineEmerald
+                    EnvRunState.ERROR -> MaxColors.ErrorRose
+                    else -> MaxColors.TextMuted
+                },
                 onClick = { onNavigateRoute(MoreRoute.UBUNTU) }
             )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
+            IndentedDivider()
+            MaxChevronRow(
                 icon = Icons.Rounded.Hub,
                 tint = MaxColors.OnlineCyan,
                 title = "MCP Servers",
-                subtitle = "Built-in & custom STDIO / HTTP / SSE servers",
+                value = "$onlineMcpCount/${mcpServers.size} online",
+                valueDotColor = if (onlineMcpCount > 0) MaxColors.OfflineEmerald else MaxColors.TextMuted,
                 onClick = { onNavigateRoute(MoreRoute.MCP_DASHBOARD) }
             )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
+            IndentedDivider()
+            MaxChevronRow(
                 icon = Icons.Rounded.Extension,
                 tint = MaxColors.OnlineViolet,
                 title = "Plugin Manager",
-                subtitle = "Sandboxed extensions & tool permissions",
+                value = "$activePluginsCount active",
                 onClick = { onNavigateRoute(MoreRoute.PLUGINS) }
             )
-            HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreNavRow(
+            IndentedDivider()
+            MaxChevronRow(
                 icon = Icons.Rounded.ListAlt,
                 tint = MaxColors.TextMuted,
                 title = "Activity & Logs",
-                subtitle = "System events, errors & task history",
+                value = "$logsCount events",
                 onClick = { onNavigateRoute(MoreRoute.LOGS) }
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Antigravity Section
-        SectionLabel("ANTIGRAVITY")
-        val (statusText, statusTint) = when (authStatus) {
+        // Group 4: Antigravity Account & Core Info
+        val (agyText, agyColor) = when (authStatus) {
             is AuthStatus.Ready -> "Ready" to MaxColors.OfflineEmerald
-            is AuthStatus.SigningIn -> "Signing in..." to MaxColors.ActionAmber
-            is AuthStatus.Error -> "Auth Error" to MaxColors.ErrorRose
-            is AuthStatus.SignedOut -> "Sign in required" to MaxColors.TextMuted
+            is AuthStatus.SigningIn -> "Signing in" to MaxColors.ActionAmber
+            is AuthStatus.Error -> "Error" to MaxColors.ErrorRose
+            is AuthStatus.SignedOut -> "Sign in" to MaxColors.TextMuted
         }
-        GroupedCard {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenAntigravityAccount)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconBox(
-                    if (authStatus is AuthStatus.Ready) Icons.Rounded.CheckCircle else Icons.Rounded.Psychology,
-                    statusTint
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Account & CLI", color = MaxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Inbuilt Antigravity (libagy.so)", color = MaxColors.TextMuted, fontSize = 12.sp)
-                }
-                Text(
-                    text = statusText,
-                    color = statusTint,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = MaxColors.TextMuted,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+        MaxGroupedCard {
+            MaxChevronRow(
+                icon = Icons.Rounded.Psychology,
+                tint = MaxColors.OnlineCyan,
+                title = "Antigravity Account",
+                value = agyText,
+                valueDotColor = agyColor,
+                onClick = onOpenAntigravityAccount
+            )
+            IndentedDivider()
+            MaxChevronRow(
+                icon = Icons.Rounded.AutoAwesome,
+                tint = MaxColors.OfflineEmerald,
+                title = "Max Ai",
+                value = "v1.3.2",
+                onClick = { onNavigateRoute(MoreRoute.DASHBOARD) }
+            )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
     }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        color = MaxColors.TextMuted,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
-    )
-}
-
-@Composable
-private fun GroupedCard(content: @Composable () -> Unit) {
+private fun MaxGroupedCard(content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(shape)
             .background(MaxColors.SurfaceGlass)
-            .border(1.dp, MaxColors.BorderSubtle, RoundedCornerShape(18.dp))
+            .border(1.dp, MaxColors.BorderSubtle, shape)
     ) {
         content()
     }
 }
 
 @Composable
-private fun IconBox(icon: ImageVector, tint: Color) {
+private fun IndentedDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 60.dp),
+        thickness = 0.6.dp,
+        color = MaxColors.BorderSubtle.copy(alpha = 0.7f)
+    )
+}
+
+@Composable
+private fun MaxIconBadge(icon: ImageVector, tint: Color) {
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.14f)),
+            .size(32.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(tint.copy(alpha = 0.15f)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
 @Composable
-private fun MoreInfoRow(
+private fun MaxChevronRow(
     icon: ImageVector,
     tint: Color,
     title: String,
-    subtitle: String,
-    trailingText: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconBox(icon, tint)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = MaxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = MaxColors.TextMuted, fontSize = 12.sp)
-        }
-        Text(trailingText, color = MaxColors.TextMuted, fontSize = 12.sp)
-    }
-}
-
-@Composable
-private fun MoreNavRow(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    subtitle: String,
+    value: String? = null,
+    valueDotColor: Color? = null,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .heightIn(min = 56.dp)
+            .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconBox(icon, tint)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = MaxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = MaxColors.TextMuted, fontSize = 12.sp)
+        MaxIconBadge(icon, tint)
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = title,
+            color = MaxColors.TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (!value.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            if (valueDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(valueDotColor)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text = value,
+                color = MaxColors.TextMuted,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 130.dp)
+            )
         }
         Icon(
             imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
-            tint = MaxColors.TextMuted,
-            modifier = Modifier.size(18.dp)
+            tint = MaxColors.TextMuted.copy(alpha = 0.55f),
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun MaxToggleRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .heightIn(min = 56.dp)
+            .padding(start = 14.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MaxIconBadge(icon, tint)
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = title,
+            color = MaxColors.TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = MaxColors.ObsidianBg,
+                checkedTrackColor = MaxColors.OfflineEmerald
+            )
         )
     }
 }
