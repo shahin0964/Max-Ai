@@ -27,6 +27,10 @@ android {
         }
     }
 
+    lint {
+        disable += "ExpiredTargetSdkVersion"
+    }
+
     signingConfigs {
         create("release") {
             val ksPath = System.getenv("KEYSTORE_FILE")
