@@ -99,26 +99,26 @@ class UbuntuManager(
         logManager.log("UbuntuManager", "Starting Ubuntu rootfs download", LogSeverity.INFO)
 
         runCatching {
-            val expectedSha = fetchSha256FromSums()
-            val tarFile = File(context.cacheDir, ROOTFS_FILENAME)
+            val (rootfsFilename, expectedSha) = fetchLatestRootfsAndSha256()
+                ?: error("Could not find Ubuntu 24.04 arm64 rootfs in SHA256SUMS")
+            val rootfsUrl = "$RELEASE_BASE_URL/$rootfsFilename"
+            val tarFile = File(context.cacheDir, rootfsFilename)
 
-            downloadFile(ROOTFS_URL, tarFile) { progress ->
+            downloadFile(rootfsUrl, tarFile) { progress ->
                 _status.value = _status.value.copy(
                     downloadProgress = 0.05f + (progress * 0.65f),
-                    statusMessage = "Downloading Ubuntu rootfs (${(progress * 100).toInt()}%)..."
+                    statusMessage = "Downloading $rootfsFilename (${(progress * 100).toInt()}%)..."
                 )
             }
 
-            if (expectedSha != null) {
-                _status.value = _status.value.copy(
-                    downloadProgress = 0.75f,
-                    statusMessage = "Verifying SHA-256 checksum..."
-                )
-                val actual = sha256Hex(tarFile)
-                if (!actual.equals(expectedSha, ignoreCase = true)) {
-                    tarFile.delete()
-                    error("Ubuntu SHA-256 mismatch! Expected $expectedSha, got $actual")
-                }
+            _status.value = _status.value.copy(
+                downloadProgress = 0.75f,
+                statusMessage = "Verifying SHA-256 checksum..."
+            )
+            val actual = sha256Hex(tarFile)
+            if (!actual.equals(expectedSha, ignoreCase = true)) {
+                tarFile.delete()
+                error("Ubuntu SHA-256 mismatch! Expected $expectedSha, got $actual")
             }
 
             _status.value = _status.value.copy(
@@ -247,16 +247,20 @@ class UbuntuManager(
         return pretty ?: "Ubuntu 24.04 LTS (arm64)"
     }
 
-    private fun fetchSha256FromSums(): String? {
+    private fun fetchLatestRootfsAndSha256(): Pair<String, String>? {
         return runCatching {
             val req = Request.Builder().url(SHA256SUMS_URL).build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
-                resp.body?.string()?.lineSequence()
-                    ?.firstOrNull { it.contains(ROOTFS_FILENAME) }
-                    ?.trim()
-                    ?.split(Regex("\\s+"))
-                    ?.firstOrNull()
+                val line = resp.body?.string()?.lineSequence()
+                    ?.filter { it.contains("base-arm64.tar.gz") }
+                    ?.lastOrNull()
+                    ?.trim() ?: return@use null
+                val parts = line.split(Regex("\\s+"))
+                if (parts.size < 2) return@use null
+                val sha = parts[0].trim()
+                val filename = parts[1].trim().removePrefix("*")
+                filename to sha
             }
         }.getOrNull()
     }
@@ -304,10 +308,8 @@ class UbuntuManager(
     }
 
     private companion object {
-        const val ROOTFS_FILENAME = "ubuntu-base-24.04.1-base-arm64.tar.gz"
-        const val ROOTFS_URL =
-            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/$ROOTFS_FILENAME"
-        const val SHA256SUMS_URL =
-            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/SHA256SUMS"
+        const val RELEASE_BASE_URL =
+            "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release"
+        const val SHA256SUMS_URL = "$RELEASE_BASE_URL/SHA256SUMS"
     }
 }

@@ -52,7 +52,11 @@ class AgyRuntimeManager(private val context: Context) {
     fun hasValidToken(): Boolean = tokenFiles.any { it.exists() && it.length() > 0L }
 
     fun refreshStatus() {
-        _authStatus.value = if (hasValidToken()) AuthStatus.Ready() else AuthStatus.SignedOut
+        if (hasValidToken()) {
+            _authStatus.value = AuthStatus.Ready()
+        } else if (_authStatus.value !is AuthStatus.SigningIn) {
+            _authStatus.value = AuthStatus.SignedOut
+        }
     }
 
     fun buildProcessBuilder(usePty: Boolean = false, vararg args: String): ProcessBuilder {
