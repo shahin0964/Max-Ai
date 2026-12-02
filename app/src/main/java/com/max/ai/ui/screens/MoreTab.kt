@@ -23,8 +23,13 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.ListAlt
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +57,7 @@ fun MoreTab(
     onModeSelected: (AgentMode) -> Unit,
     onToggleTts: () -> Unit,
     onOpenAntigravityAccount: () -> Unit,
+    onNavigateRoute: (MoreRoute) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -157,16 +163,78 @@ fun MoreTab(
                 icon = Icons.Rounded.AutoAwesome,
                 tint = MaxColors.OfflineEmerald,
                 title = "Max Ai Core",
-                subtitle = "Offline Voice + Device Actions (v1.2.0)",
+                subtitle = "Offline Voice + Device Actions (v1.3.0)",
                 trailingText = "com.max.ai"
             )
             HorizontalDivider(color = MaxColors.BorderSubtle)
-            MoreInfoRow(
+            MoreNavRow(
                 icon = Icons.Rounded.Bolt,
                 tint = MaxColors.ActionAmber,
-                title = "Offline Actions",
-                subtitle = "Open Apps, Torch, Alarm, Battery, Notes",
-                trailingText = "Active"
+                title = "Developer Dashboard",
+                subtitle = "System health, storage & module status",
+                onClick = { onNavigateRoute(MoreRoute.DASHBOARD) }
+            )
+            HorizontalDivider(color = MaxColors.BorderSubtle)
+            MoreNavRow(
+                icon = Icons.Rounded.VolumeUp,
+                tint = MaxColors.OfflineEmerald,
+                title = "Jarvis & Tasks",
+                subtitle = "Hands-free, wake phrase & background tasks",
+                onClick = { onNavigateRoute(MoreRoute.JARVIS) }
+            )
+            HorizontalDivider(color = MaxColors.BorderSubtle)
+            MoreNavRow(
+                icon = Icons.Rounded.PhoneAndroid,
+                tint = MaxColors.OnlineCyan,
+                title = "Android Automation",
+                subtitle = "Accessibility, Shizuku, ADB & Root status",
+                onClick = { onNavigateRoute(MoreRoute.AUTOMATION) }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 3. Environment & MCP Section
+        SectionLabel("ENVIRONMENT & MCP")
+        GroupedCard {
+            MoreNavRow(
+                icon = Icons.Rounded.Terminal,
+                tint = MaxColors.OfflineEmerald,
+                title = "Linux Environment",
+                subtitle = "Termux userspace, pkg/apt & terminal",
+                onClick = { onNavigateRoute(MoreRoute.LINUX) }
+            )
+            HorizontalDivider(color = MaxColors.BorderSubtle)
+            MoreNavRow(
+                icon = Icons.Rounded.Terminal,
+                tint = MaxColors.OnlineViolet,
+                title = "Ubuntu Manager",
+                subtitle = "Rootless PRoot & optional rooted chroot",
+                onClick = { onNavigateRoute(MoreRoute.UBUNTU) }
+            )
+            HorizontalDivider(color = MaxColors.BorderSubtle)
+            MoreNavRow(
+                icon = Icons.Rounded.Hub,
+                tint = MaxColors.OnlineCyan,
+                title = "MCP Servers",
+                subtitle = "Built-in & custom STDIO / HTTP / SSE servers",
+                onClick = { onNavigateRoute(MoreRoute.MCP_DASHBOARD) }
+            )
+            HorizontalDivider(color = MaxColors.BorderSubtle)
+            MoreNavRow(
+                icon = Icons.Rounded.Extension,
+                tint = MaxColors.OnlineViolet,
+                title = "Plugin Manager",
+                subtitle = "Sandboxed extensions & tool permissions",
+                onClick = { onNavigateRoute(MoreRoute.PLUGINS) }
+            )
+            HorizontalDivider(color = MaxColors.BorderSubtle)
+            MoreNavRow(
+                icon = Icons.Rounded.ListAlt,
+                tint = MaxColors.TextMuted,
+                title = "Activity & Logs",
+                subtitle = "System events, errors & task history",
+                onClick = { onNavigateRoute(MoreRoute.LOGS) }
             )
         }
 
@@ -276,5 +344,35 @@ private fun MoreInfoRow(
             Text(subtitle, color = MaxColors.TextMuted, fontSize = 12.sp)
         }
         Text(trailingText, color = MaxColors.TextMuted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun MoreNavRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconBox(icon, tint)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = MaxColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = MaxColors.TextMuted, fontSize = 12.sp)
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaxColors.TextMuted,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }

@@ -1,6 +1,7 @@
 package com.max.ai
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -8,7 +9,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
@@ -38,10 +38,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             orchestrator.agyRuntime.openBrowserUrl.collectLatest { url ->
-                val customTabs = CustomTabsIntent.Builder()
-                    .setShowTitle(true)
-                    .build()
-                customTabs.launchUrl(this@MainActivity, Uri.parse(url))
+                openInExternalChrome(url)
             }
         }
 
@@ -51,6 +48,7 @@ class MainActivity : ComponentActivity() {
                 val authStatus by orchestrator.agyRuntime.authStatus.collectAsState()
 
                 MaxAiScreen(
+                    app = application as MaxAiApplication,
                     uiState = uiState,
                     authStatus = authStatus,
                     onModeSelected = orchestrator::setMode,
@@ -74,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         orchestrator.agyRuntime.refreshStatus()
+        (application as MaxAiApplication).permissionManager.refresh()
     }
 
     private fun handleVoiceOrbClick() {
@@ -87,5 +86,18 @@ class MainActivity : ComponentActivity() {
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+
+    private fun openInExternalChrome(url: String) {
+        val uri = Uri.parse(url)
+        val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.android.chrome")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallbackIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(chromeIntent) }
+            .onFailure { runCatching { startActivity(fallbackIntent) } }
     }
 }

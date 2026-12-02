@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Max Ai</string>
+    <string name="accessibility_service_desc">Allows Max Ai to inspect UI elements, perform taps/scrolls, and assist with Android automation when explicitly enabled by the user.</string>
 </resources>

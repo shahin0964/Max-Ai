@@ -26,12 +26,17 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Notes
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.max.ai.MaxAiApplication
 import com.max.ai.agent.AgentMode
 import com.max.ai.agent.MaxAiUiState
 import com.max.ai.auth.AuthStatus
@@ -57,12 +63,23 @@ import com.max.ai.ui.components.MaxTab
 import com.max.ai.ui.components.ModeAndAccountHeader
 import com.max.ai.ui.components.PulseVoiceOrb
 import com.max.ai.ui.components.QuickCommandChips
+import com.max.ai.ui.screens.ActivityLogsScreen
+import com.max.ai.ui.screens.AndroidAutomationScreen
+import com.max.ai.ui.screens.DeveloperDashboardScreen
+import com.max.ai.ui.screens.JarvisControlScreen
+import com.max.ai.ui.screens.LinuxEnvironmentScreen
+import com.max.ai.ui.screens.McpDashboardScreen
+import com.max.ai.ui.screens.McpServerDetailScreen
 import com.max.ai.ui.screens.MemoryTab
+import com.max.ai.ui.screens.MoreRoute
 import com.max.ai.ui.screens.MoreTab
+import com.max.ai.ui.screens.PluginManagerScreen
+import com.max.ai.ui.screens.UbuntuManagerScreen
 import com.max.ai.ui.theme.MaxColors
 
 @Composable
 fun MaxAiScreen(
+    app: MaxAiApplication,
     uiState: MaxAiUiState,
     authStatus: AuthStatus,
     onModeSelected: (AgentMode) -> Unit,
@@ -74,8 +91,23 @@ fun MaxAiScreen(
     onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(MaxTab.HOME) }
+    var moreRoute by remember { mutableStateOf(MoreRoute.HUB) }
+    var selectedMcpServerId by remember { mutableStateOf<String?>(null) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
+
+    val linuxStatus by app.linuxBootstrapManager.status.collectAsState()
+    val ubuntuStatus by app.ubuntuManager.status.collectAsState()
+    val mcpServers by app.mcpServerManager.servers.collectAsState()
+    val mcpLogs by app.mcpServerManager.requestLogs.collectAsState()
+    val terminalSessions by app.terminalManager.sessions.collectAsState()
+    val permissions by app.permissionManager.snapshot.collectAsState()
+    val tasks by app.taskManager.tasks.collectAsState()
+    val jarvisConfig by app.jarvisManager.config.collectAsState()
+    val plugins by app.pluginManager.plugins.collectAsState()
+    val pluginLogs by app.pluginManager.pluginLogs.collectAsState()
+    val activityLogs by app.activityLogManager.logs.collectAsState()
+    val pendingConfirmation by app.confirmationGate.pending.collectAsState()
 
     val isOnlineReady = authStatus is AuthStatus.Ready && uiState.isOnlineNetworkAvailable
 
@@ -165,21 +197,111 @@ fun MaxAiScreen(
                 MaxTab.MEMORY -> MemoryTab()
 
                 MaxTab.MORE -> {
-                    MoreTab(
-                        selectedMode = uiState.mode,
-                        isTtsEnabled = uiState.isTtsEnabled,
-                        authStatus = authStatus,
-                        onModeSelected = onModeSelected,
-                        onToggleTts = onToggleTts,
-                        onOpenAntigravityAccount = { showAccountSheet = true }
-                    )
+                    when (moreRoute) {
+                        MoreRoute.HUB -> MoreTab(
+                            selectedMode = uiState.mode,
+                            isTtsEnabled = uiState.isTtsEnabled,
+                            authStatus = authStatus,
+                            onModeSelected = onModeSelected,
+                            onToggleTts = onToggleTts,
+                            onOpenAntigravityAccount = { showAccountSheet = true },
+                            onNavigateRoute = { moreRoute = it }
+                        )
+
+                        MoreRoute.DASHBOARD -> DeveloperDashboardScreen(
+                            linuxStatus = linuxStatus,
+                            ubuntuStatus = ubuntuStatus,
+                            mcpServers = mcpServers,
+                            terminalSessions = terminalSessions,
+                            authStatus = authStatus,
+                            plugins = plugins,
+                            tasks = tasks,
+                            permissions = permissions,
+                            logs = activityLogs,
+                            onBack = { moreRoute = MoreRoute.HUB },
+                            onNavigate = { moreRoute = it }
+                        )
+
+                        MoreRoute.LINUX -> LinuxEnvironmentScreen(
+                            status = linuxStatus,
+                            terminalSessions = terminalSessions,
+                            linuxManager = app.linuxBootstrapManager,
+                            terminalManager = app.terminalManager,
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+
+                        MoreRoute.UBUNTU -> UbuntuManagerScreen(
+                            status = ubuntuStatus,
+                            ubuntuManager = app.ubuntuManager,
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+
+                        MoreRoute.MCP_DASHBOARD -> McpDashboardScreen(
+                            servers = mcpServers,
+                            mcpManager = app.mcpServerManager,
+                            onSelectServer = { id ->
+                                selectedMcpServerId = id
+                                moreRoute = MoreRoute.MCP_DETAIL
+                            },
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+
+                        MoreRoute.MCP_DETAIL -> {
+                            val srv = mcpServers.firstOrNull { it.config.id == selectedMcpServerId }
+                            if (srv != null) {
+                                McpServerDetailScreen(
+                                    server = srv,
+                                    requestLogs = mcpLogs,
+                                    mcpManager = app.mcpServerManager,
+                                    onBack = { moreRoute = MoreRoute.MCP_DASHBOARD }
+                                )
+                            } else {
+                                moreRoute = MoreRoute.MCP_DASHBOARD
+                            }
+                        }
+
+                        MoreRoute.AUTOMATION -> AndroidAutomationScreen(
+                            permissions = permissions,
+                            permissionManager = app.permissionManager,
+                            mcpManager = app.mcpServerManager,
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+
+                        MoreRoute.JARVIS -> JarvisControlScreen(
+                            uiState = uiState,
+                            jarvisConfig = jarvisConfig,
+                            tasks = tasks,
+                            jarvisManager = app.jarvisManager,
+                            taskManager = app.taskManager,
+                            onOrbClick = onOrbClick,
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+
+                        MoreRoute.PLUGINS -> PluginManagerScreen(
+                            plugins = plugins,
+                            pluginLogs = pluginLogs,
+                            pluginManager = app.pluginManager,
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+
+                        MoreRoute.LOGS -> ActivityLogsScreen(
+                            logs = activityLogs,
+                            logManager = app.activityLogManager,
+                            onBack = { moreRoute = MoreRoute.HUB }
+                        )
+                    }
                 }
             }
         }
 
         FloatingPillNavBar(
             selectedTab = selectedTab,
-            onTabSelected = { selectedTab = it }
+            onTabSelected = { tab ->
+                if (tab == MaxTab.MORE && selectedTab == MaxTab.MORE) {
+                    moreRoute = MoreRoute.HUB
+                }
+                selectedTab = tab
+            }
         )
     }
 
@@ -190,6 +312,32 @@ fun MaxAiScreen(
             onSubmitAuthCode = onSubmitAuthCode,
             onSignOut = onSignOut,
             onDismiss = { showAccountSheet = false }
+        )
+    }
+
+    pendingConfirmation?.let { req ->
+        AlertDialog(
+            onDismissRequest = { app.confirmationGate.resolve(false) },
+            containerColor = MaxColors.SurfaceGlass,
+            title = { Text(req.title, color = MaxColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(req.category.label, color = MaxColors.ActionAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(req.description, color = MaxColors.TextPrimary, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Requested by: ${req.source}", color = MaxColors.TextMuted, fontSize = 11.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { app.confirmationGate.resolve(true) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaxColors.ErrorRose)
+                ) { Text("Approve") }
+            },
+            dismissButton = {
+                TextButton(onClick = { app.confirmationGate.resolve(false) }) { Text("Deny") }
+            }
         )
     }
 }
