@@ -106,7 +106,7 @@ fun ModeAndAccountHeader(
 
             // Account Pill
             val (dotColor, accountLabel) = when (authStatus) {
-                is AuthStatus.Ready -> MaxColors.OfflineEmerald to authStatus.profile.name.substringBefore(" ")
+                is AuthStatus.Ready -> MaxColors.OfflineEmerald to "Ready"
                 is AuthStatus.SigningIn -> MaxColors.ActionAmber to "Signing in"
                 is AuthStatus.Error -> MaxColors.ErrorRose to "Auth Error"
                 is AuthStatus.SignedOut -> MaxColors.TextMuted to "Connect"

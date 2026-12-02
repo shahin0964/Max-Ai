@@ -3,7 +3,7 @@ package com.max.ai.agent
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.max.ai.auth.AuthRepository
+import com.max.ai.auth.AgyRuntimeManager
 import com.max.ai.auth.AuthStatus
 import com.max.ai.voice.VoiceInputManager
 import com.max.ai.voice.VoiceInputState
@@ -27,7 +27,7 @@ data class MaxAiUiState(
     val messages: List<AgentMessage> = listOf(
         AgentMessage(
             isUser = false,
-            text = "Max Ai ready. Tap the orb to speak offline, or connect Google in Accounts for Online Gemini.",
+            text = "Max Ai ready. Tap the orb to speak offline, or connect Antigravity in Accounts for Online AI.",
             source = EngineSource.OFFLINE_CORE
         )
     )
@@ -35,11 +35,11 @@ data class MaxAiUiState(
 
 class MaxAgentOrchestrator(
     private val context: Context,
-    val authRepository: AuthRepository,
+    val agyRuntime: AgyRuntimeManager,
     private val voiceInput: VoiceInputManager,
     private val voiceOutput: VoiceOutputManager,
     private val offlineBrain: OfflineBrainEngine,
-    private val onlineGemini: OnlineGeminiEngine
+    private val onlineAgy: OnlineAgyEngine
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -164,39 +164,34 @@ class MaxAgentOrchestrator(
     private suspend fun routeQuery(query: String): Pair<String, EngineSource> {
         val mode = _uiState.value.mode
         val networkUp = checkNetworkAvailable()
-        val isSignedIn = authRepository.authStatus.value is AuthStatus.Ready
+        val isSignedIn = agyRuntime.authStatus.value is AuthStatus.Ready
 
-        // 1. Offline mode: strictly local
         if (mode == AgentMode.OFFLINE) {
             return offlineBrain.process(query)
         }
 
-        // 2. Always execute fast local device actions first (even in Auto/Online)
         val offlinePreview = offlineBrain.process(query)
         if (offlinePreview.second == EngineSource.OFFLINE_ACTION) {
             return offlinePreview
         }
 
-        // 3. Online or Auto with network + Google OAuth Ready
         if (networkUp && isSignedIn) {
-            val onlineResult = onlineGemini.generateReply(query)
+            val onlineResult = onlineAgy.generateReply(query)
             if (onlineResult.isSuccess) {
                 return onlineResult.getOrThrow() to EngineSource.ONLINE_GEMINI
             }
             val err = onlineResult.exceptionOrNull()?.localizedMessage ?: "Online request failed."
-            return "Online Gemini failed ($err). Falling back offline:\n${offlinePreview.first}" to EngineSource.OFFLINE_CORE
+            return "Antigravity error ($err). Falling back offline:\n${offlinePreview.first}" to EngineSource.OFFLINE_CORE
         }
 
-        // 4. Explicit Online mode requested but missing network or login
         if (mode == AgentMode.ONLINE) {
             return if (!networkUp) {
                 "No internet connection. Switching to Offline Core:\n${offlinePreview.first}" to EngineSource.OFFLINE_CORE
             } else {
-                "Online mode needs your Google account. Tap the Account pill at the top to sign in with your browser." to EngineSource.SYSTEM
+                "Online mode needs Antigravity sign-in. Tap the Connect pill at the top to sign in." to EngineSource.SYSTEM
             }
         }
 
-        // 5. Auto fallback to Offline Core
         return offlinePreview
     }
 
@@ -216,6 +211,6 @@ class MaxAgentOrchestrator(
     fun release() {
         voiceInput.stopListening()
         voiceOutput.shutdown()
-        authRepository.dispose()
+        agyRuntime.cancelSignIn()
     }
 }

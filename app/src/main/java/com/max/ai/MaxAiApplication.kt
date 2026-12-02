@@ -4,8 +4,8 @@ import android.app.Application
 import com.max.ai.agent.DeviceActionExecutor
 import com.max.ai.agent.MaxAgentOrchestrator
 import com.max.ai.agent.OfflineBrainEngine
-import com.max.ai.agent.OnlineGeminiEngine
-import com.max.ai.auth.AuthRepository
+import com.max.ai.agent.OnlineAgyEngine
+import com.max.ai.auth.AgyRuntimeManager
 import com.max.ai.voice.VoiceInputManager
 import com.max.ai.voice.VoiceOutputManager
 
@@ -15,20 +15,20 @@ class MaxAiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val authRepository = AuthRepository(this)
+        val agyRuntime = AgyRuntimeManager(this)
         val voiceInput = VoiceInputManager(this)
         val voiceOutput = VoiceOutputManager(this)
         val actionExecutor = DeviceActionExecutor(this)
         val offlineBrain = OfflineBrainEngine(actionExecutor)
-        val onlineGemini = OnlineGeminiEngine(authRepository)
+        val onlineAgy = OnlineAgyEngine(agyRuntime)
 
         orchestrator = MaxAgentOrchestrator(
             context = this,
-            authRepository = authRepository,
+            agyRuntime = agyRuntime,
             voiceInput = voiceInput,
             voiceOutput = voiceOutput,
             offlineBrain = offlineBrain,
-            onlineGemini = onlineGemini
+            onlineAgy = onlineAgy
         )
     }
 

@@ -2,7 +2,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -13,10 +12,18 @@ android {
         applicationId = "com.max.ai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
-        manifestPlaceholders["appAuthRedirectScheme"] = "com.max.ai"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     signingConfigs {
@@ -72,9 +79,5 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
 
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.appauth)
-    implementation(libs.okhttp)
-    implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.browser)
 }

@@ -28,6 +28,23 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Bundle Official Inbuilt Antigravity Binary (android_arm64)
+        run: |
+          MANIFEST=$(curl -fsSL "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json")
+          BIN_URL=$(echo "$MANIFEST" | sed -n 's/.*"url"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+          echo "Downloading agy from: $BIN_URL"
+          mkdir -p /tmp/agy_stage app/src/main/jniLibs/arm64-v8a
+          if [[ "$BIN_URL" == *.tar.gz* ]]; then
+            curl -fsSL "$BIN_URL" -o /tmp/agy_stage/agy.tar.gz
+            tar -xzf /tmp/agy_stage/agy.tar.gz -C /tmp/agy_stage
+            FOUND_BIN=$(find /tmp/agy_stage -type f \( -name "agy" -o -name "antigravity" \) | head -n 1)
+            cp "$FOUND_BIN" app/src/main/jniLibs/arm64-v8a/libagy.so
+          else
+            curl -fsSL "$BIN_URL" -o app/src/main/jniLibs/arm64-v8a/libagy.so
+          fi
+          chmod 755 app/src/main/jniLibs/arm64-v8a/libagy.so
+          ls -lh app/src/main/jniLibs/arm64-v8a/libagy.so
+
       - name: Decode Release Keystore from Secret
         run: |
           if [ -z "${{ secrets.KEYSTORE_BASE64 }}" ]; then
@@ -48,20 +65,20 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk output/Max-Ai-v1.0.0-release.apk
+          cp app/build/outputs/apk/release/app-release.apk output/Max-Ai-v1.1.0-release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Max-Ai-Release-APK
-          path: output/Max-Ai-v1.0.0-release.apk
+          path: output/Max-Ai-v1.1.0-release.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: Max Ai v1.0.0
+          tag_name: v1.1.0
+          name: Max Ai v1.1.0 (Inbuilt Antigravity)
           generate_release_notes: true
-          files: output/Max-Ai-v1.0.0-release.apk
+          files: output/Max-Ai-v1.1.0-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material3.Button
@@ -35,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.max.ai.auth.AuthStatus
-import com.max.ai.auth.GoogleOAuthConfig
 import com.max.ai.ui.theme.MaxColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,14 +56,14 @@ fun AccountOAuthSheet(
                 .padding(bottom = 24.dp)
         ) {
             Text(
-                text = "Max Ai Account",
+                text = "Antigravity Account",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaxColors.TextPrimary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Offline voice & device actions work without an account. Sign in with Google via browser (OAuth 2.0) to unlock Online Gemini — no API key needed.",
+                text = "Offline voice & device actions work without an account. Sign in via inbuilt Antigravity to unlock Online AI — no API key needed.",
                 fontSize = 13.sp,
                 color = MaxColors.TextMuted,
                 lineHeight = 18.sp
@@ -100,19 +98,14 @@ fun AccountOAuthSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = authStatus.profile.name,
+                                text = authStatus.label,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
                                 color = MaxColors.TextPrimary
                             )
                             Text(
-                                text = authStatus.profile.email,
+                                text = "Inbuilt Antigravity CLI • Online AI Enabled",
                                 fontSize = 12.sp,
-                                color = MaxColors.TextMuted
-                            )
-                            Text(
-                                text = "OAuth Ready • Online Gemini Enabled",
-                                fontSize = 11.sp,
                                 color = MaxColors.OfflineEmerald,
                                 fontWeight = FontWeight.Medium
                             )
@@ -126,7 +119,10 @@ fun AccountOAuthSheet(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedButton(
-                            onClick = onSignInWithBrowser,
+                            onClick = {
+                                onSignOut()
+                                onSignInWithBrowser()
+                            },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Switch Account")
@@ -158,7 +154,11 @@ fun AccountOAuthSheet(
                             strokeWidth = 2.5.dp
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text("Waiting for browser OAuth completion...", color = MaxColors.TextPrimary, fontSize = 14.sp)
+                        Text(
+                            text = "Initiating Antigravity browser sign-in...",
+                            color = MaxColors.TextPrimary,
+                            fontSize = 14.sp
+                        )
                     }
                 }
 
@@ -173,27 +173,6 @@ fun AccountOAuthSheet(
                         )
                     }
 
-                    if (!GoogleOAuthConfig.isConfigured) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaxColors.ActionAmber.copy(alpha = 0.12f))
-                                .border(1.dp, MaxColors.ActionAmber.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = MaxColors.ActionAmber)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Add your Android OAuth Client ID in GoogleOAuthConfig.kt to enable browser sign-in.",
-                                color = MaxColors.TextPrimary,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                    }
-
                     Button(
                         onClick = onSignInWithBrowser,
                         colors = ButtonDefaults.buttonColors(
@@ -204,7 +183,7 @@ fun AccountOAuthSheet(
                     ) {
                         Icon(Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Sign in with Google (Browser)", fontWeight = FontWeight.Bold)
+                        Text("Sign in with Antigravity", fontWeight = FontWeight.Bold)
                     }
                 }
             }
