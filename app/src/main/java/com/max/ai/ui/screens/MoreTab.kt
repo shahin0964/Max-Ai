@@ -32,12 +32,18 @@ import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +84,7 @@ fun MoreTab(
     modifier: Modifier = Modifier
 ) {
     val onlineMcpCount = mcpServers.count { it.status == McpHealthStatus.ONLINE }
+    var showAboutDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -245,13 +252,38 @@ fun MoreTab(
             MaxChevronRow(
                 icon = Icons.Rounded.AutoAwesome,
                 tint = MaxColors.OfflineEmerald,
-                title = "Max Ai",
+                title = "About Max Ai",
                 value = "v1.3.2",
-                onClick = { onNavigateRoute(MoreRoute.DASHBOARD) }
+                onClick = { showAboutDialog = true }
             )
         }
 
         Spacer(modifier = Modifier.height(18.dp))
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = MaxColors.SurfaceGlass,
+            title = { Text("Max Ai", color = MaxColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text("Package: com.max.ai", color = MaxColors.TextMuted, fontSize = 13.sp)
+                    Text("Version: 1.3.2", color = MaxColors.TextMuted, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        "Offline-first Android AI Voice Assistant with inbuilt Antigravity runtime, Go Local Bridge, Linux/Ubuntu managers, MCP servers, and Android automation.",
+                        color = MaxColors.TextPrimary,
+                        fontSize = 13.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 
