@@ -60,6 +60,9 @@ class MainActivity : ComponentActivity() {
                     onSignInWithBrowser = {
                         orchestrator.agyRuntime.startSignIn()
                     },
+                    onSubmitAuthCode = { code ->
+                        orchestrator.agyRuntime.submitAuthCode(code)
+                    },
                     onSignOut = {
                         orchestrator.agyRuntime.signOut()
                     }

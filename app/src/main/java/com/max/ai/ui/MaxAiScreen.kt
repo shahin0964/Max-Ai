@@ -70,6 +70,7 @@ fun MaxAiScreen(
     onOrbClick: () -> Unit,
     onSubmitText: (String) -> Unit,
     onSignInWithBrowser: () -> Unit,
+    onSubmitAuthCode: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(MaxTab.HOME) }
@@ -186,6 +187,7 @@ fun MaxAiScreen(
         AccountOAuthSheet(
             authStatus = authStatus,
             onSignInWithBrowser = onSignInWithBrowser,
+            onSubmitAuthCode = onSubmitAuthCode,
             onSignOut = onSignOut,
             onDismiss = { showAccountSheet = false }
         )

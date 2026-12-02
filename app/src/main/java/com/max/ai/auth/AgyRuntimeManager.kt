@@ -21,6 +21,7 @@ class AgyRuntimeManager(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var signInJob: Job? = null
     private var activeProcess: Process? = null
+    private var activeWriter: java.io.BufferedWriter? = null
 
     val agyHomeDir: File by lazy {
         File(context.filesDir, "agy_home").apply { mkdirs() }
@@ -99,8 +100,9 @@ class AgyRuntimeManager(private val context: Context) {
         signInJob = scope.launch {
             var sentEnter = false
             var launchedBrowser = false
+            val oscRegex = Regex("""\u001B\][^\u0007\u001B]*(?:\u0007|\u001B\\)""")
             val ansiRegex = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
-            val urlRegex = Regex("""https://accounts\.google\.com/o/oauth2/[^\s"'<>]+""")
+            val urlRegex = Regex("""https://accounts\.google\.com/o/oauth2/auth\?[^\s"'<>\u0000-\u001F]+""")
 
             try {
                 // Run agy interactively inside PTY so it presents the login method prompt & OAuth URL
@@ -117,12 +119,13 @@ class AgyRuntimeManager(private val context: Context) {
                 }
 
                 val writer = process.outputStream.bufferedWriter()
+                activeWriter = writer
                 val recentOutput = StringBuilder()
 
                 process.inputStream.bufferedReader().use { reader ->
                     while (true) {
                         val line = reader.readLine() ?: break
-                        val cleanLine = ansiRegex.replace(line, "").trim()
+                        val cleanLine = ansiRegex.replace(oscRegex.replace(line, " "), "").trim()
                         if (cleanLine.isNotEmpty()) {
                             recentOutput.appendLine(cleanLine)
                         }
@@ -168,7 +171,22 @@ class AgyRuntimeManager(private val context: Context) {
                     )
                 }
             } finally {
+                activeWriter = null
                 activeProcess = null
+            }
+        }
+    }
+
+    fun submitAuthCode(code: String) {
+        val trimmed = code.trim()
+        if (trimmed.isEmpty()) return
+        scope.launch {
+            runCatching {
+                activeWriter?.apply {
+                    write(trimmed)
+                    write("\r")
+                    flush()
+                }
             }
         }
     }

@@ -76,20 +76,20 @@ jobs:
       - name: Prepare Release APK
         run: |
           mkdir -p output
-          cp app/build/outputs/apk/release/app-release.apk output/Max-Ai-v1.2.0-release.apk
+          cp app/build/outputs/apk/release/app-release.apk output/Max-Ai-v1.2.1-release.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Max-Ai-Release-APK
-          path: output/Max-Ai-v1.2.0-release.apk
+          path: output/Max-Ai-v1.2.1-release.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: Max Ai v1.2.0 (Floating Nav + Antigravity PTY Login)
+          tag_name: v1.2.1
+          name: Max Ai v1.2.1 (OAuth URL & Code Paste Fix)
           generate_release_notes: true
-          files: output/Max-Ai-v1.2.0-release.apk
+          files: output/Max-Ai-v1.2.1-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

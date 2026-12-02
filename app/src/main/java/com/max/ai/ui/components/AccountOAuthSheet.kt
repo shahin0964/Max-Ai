@@ -25,8 +25,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,9 +46,11 @@ import com.max.ai.ui.theme.MaxColors
 fun AccountOAuthSheet(
     authStatus: AuthStatus,
     onSignInWithBrowser: () -> Unit,
+    onSubmitAuthCode: (String) -> Unit,
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var authCode by remember { mutableStateOf("") }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaxColors.SurfaceGlass,
@@ -140,25 +147,52 @@ fun AccountOAuthSheet(
                 }
 
                 is AuthStatus.SigningIn -> {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaxColors.SurfaceCard)
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(16.dp)
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = MaxColors.OnlineCyan,
-                            strokeWidth = 2.5.dp
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = MaxColors.OnlineCyan,
+                                strokeWidth = 2.5.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                text = "Complete Google login in browser...",
+                                color = MaxColors.TextPrimary,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = authCode,
+                            onValueChange = { authCode = it },
+                            placeholder = {
+                                Text("Paste code from browser (if shown)", fontSize = 12.sp)
+                            },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Initiating Antigravity browser sign-in...",
-                            color = MaxColors.TextPrimary,
-                            fontSize = 14.sp
-                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                if (authCode.isNotBlank()) {
+                                    onSubmitAuthCode(authCode)
+                                    authCode = ""
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaxColors.OnlineCyan,
+                                contentColor = MaxColors.ObsidianBg
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Submit Code", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
