@@ -210,37 +210,47 @@ class AgyRuntimeManager(private val context: Context) {
         _authStatus.value = AuthStatus.SignedOut
     }
 
-    suspend fun runPrompt(prompt: String): Result<String> = withContext(Dispatchers.IO) {
-        if (!hasBinary()) {
-            return@withContext Result.failure(IllegalStateException("Inbuilt agy binary missing."))
-        }
-        if (!hasValidToken()) {
-            return@withContext Result.failure(IllegalStateException("Please sign in with Antigravity first."))
-        }
-
-        runCatching {
-            val process = buildProcessBuilder(
-                usePty = false,
-                "-p", prompt,
-                "--output-format", "text",
-                "--disable-slash-commands"
-            ).start()
-
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            val exitCode = process.waitFor()
-
-            val cleaned = output.lines()
-                .filterNot { line ->
-                    line.startsWith("ERROR: logging before google.Init:") ||
-                        (line.startsWith("I") && line.contains("server_zerog.go"))
-                }
-                .joinToString("\n")
-                .trim()
-
-            if (exitCode != 0 && cleaned.isBlank()) {
-                error("Antigravity exited with code $exitCode")
+    suspend fun runPrompt(prompt: String, autoApproveTools: Boolean = true): Result<String> =
+        withContext(Dispatchers.IO) {
+            if (!hasBinary()) {
+                return@withContext Result.failure(IllegalStateException("Inbuilt agy binary missing."))
             }
-            cleaned.ifBlank { "No response from Antigravity." }
+            if (!hasValidToken()) {
+                return@withContext Result.failure(IllegalStateException("Please sign in with Antigravity first."))
+            }
+
+            // Use --continue if a conversation already exists so multi-turn chat remembers context
+            val convDir = File(agyHomeDir, ".gemini/antigravity/conversations")
+            val hasHistory = convDir.exists() && (convDir.listFiles()?.isNotEmpty() == true)
+
+            val args = buildList {
+                if (hasHistory) add("--continue")
+                if (autoApproveTools) add("--dangerously-skip-permissions")
+                add("-p")
+                add(prompt)
+                add("--output-format")
+                add("text")
+                add("--disable-slash-commands")
+            }
+
+            runCatching {
+                val process = buildProcessBuilder(usePty = false, *args.toTypedArray()).start()
+
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                val exitCode = process.waitFor()
+
+                val cleaned = output.lines()
+                    .filterNot { line ->
+                        line.startsWith("ERROR: logging before google.Init:") ||
+                            (line.startsWith("I") && line.contains("server_zerog.go"))
+                    }
+                    .joinToString("\n")
+                    .trim()
+
+                if (exitCode != 0 && cleaned.isBlank()) {
+                    error("Antigravity exited with code $exitCode")
+                }
+                cleaned.ifBlank { "No response from Antigravity." }
+            }
         }
-    }
 }
