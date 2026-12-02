@@ -23,6 +23,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -55,6 +60,13 @@ jobs:
           "$NDK_CC" -O2 -Wall app/src/main/cpp/agy_pty.c -o app/src/main/jniLibs/arm64-v8a/libagy_pty.so
           chmod 755 app/src/main/jniLibs/arm64-v8a/libagy_pty.so
           ls -lh app/src/main/jniLibs/arm64-v8a/libagy_pty.so
+
+      - name: Compile Go Local Bridge (libmaxbridge.so)
+        run: |
+          cd max_bridge
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -ldflags="-s -w" -o ../app/src/main/jniLibs/arm64-v8a/libmaxbridge.so .
+          chmod 755 ../app/src/main/jniLibs/arm64-v8a/libmaxbridge.so
+          ls -lh ../app/src/main/jniLibs/arm64-v8a/libmaxbridge.so
 
       - name: Decode Release Keystore from Secret
         run: |

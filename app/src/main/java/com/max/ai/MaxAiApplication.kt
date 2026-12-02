@@ -6,6 +6,7 @@ import com.max.ai.agent.MaxAgentOrchestrator
 import com.max.ai.agent.OfflineBrainEngine
 import com.max.ai.agent.OnlineAgyEngine
 import com.max.ai.auth.AgyRuntimeManager
+import com.max.ai.bridge.MaxBridgeManager
 import com.max.ai.core.ActivityLogManager
 import com.max.ai.core.ConfirmationGate
 import com.max.ai.core.LogSeverity
@@ -49,6 +50,8 @@ class MaxAiApplication : Application() {
         private set
     lateinit var pluginManager: PluginManager
         private set
+    lateinit var maxBridgeManager: MaxBridgeManager
+        private set
     lateinit var orchestrator: MaxAgentOrchestrator
         private set
 
@@ -82,11 +85,13 @@ class MaxAiApplication : Application() {
         pluginManager = PluginManager(this, activityLogManager)
 
         val agyRuntime = AgyRuntimeManager(this)
+        maxBridgeManager = MaxBridgeManager(this, agyRuntime, activityLogManager)
+        maxBridgeManager.start()
         val voiceInput = VoiceInputManager(this)
         val voiceOutput = VoiceOutputManager(this)
         val actionExecutor = DeviceActionExecutor(this)
         val offlineBrain = OfflineBrainEngine(actionExecutor)
-        val onlineAgy = OnlineAgyEngine(agyRuntime)
+        val onlineAgy = OnlineAgyEngine(agyRuntime, maxBridgeManager)
 
         orchestrator = MaxAgentOrchestrator(
             context = this,
@@ -100,6 +105,7 @@ class MaxAiApplication : Application() {
     }
 
     override fun onTerminate() {
+        maxBridgeManager.stop()
         orchestrator.release()
         super.onTerminate()
     }

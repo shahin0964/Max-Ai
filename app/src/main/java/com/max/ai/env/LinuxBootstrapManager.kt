@@ -79,45 +79,68 @@ class LinuxBootstrapManager(
         "SSL_CERT_FILE" to File(prefixDir, "etc/tls/cert.pem").absolutePath
     )
 
-    suspend fun installBootstrap(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun installBootstrap(): Result<Unit> {
+        val expectedSha = withContext(Dispatchers.IO) {
+            fetchExpectedSha256(CHECKSUMS_URL, "bootstrap-aarch64.zip")
+        }
+        return installBundle(
+            zipUrl = BOOTSTRAP_URL,
+            expectedSha256 = expectedSha,
+            label = "Termux bootstrap-aarch64.zip"
+        )
+    }
+
+    suspend fun installBundle(
+        zipUrl: String,
+        expectedSha256: String? = null,
+        label: String = "Custom Linux Bundle"
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val cleanUrl = zipUrl.trim()
+        if (!cleanUrl.startsWith("https://") && !cleanUrl.startsWith("http://")) {
+            return@withContext Result.failure(IllegalArgumentException("Invalid bundle URL"))
+        }
+
         _status.value = _status.value.copy(
             runState = EnvRunState.INSTALLING,
             installProgress = 0.05f,
-            statusMessage = "Fetching Termux bootstrap checksums...",
+            statusMessage = "Checking $label...",
             lastError = null
         )
-        logManager.log("LinuxBootstrap", "Starting Termux bootstrap install", LogSeverity.INFO)
+        logManager.log("LinuxBootstrap", "Starting install from $cleanUrl", LogSeverity.INFO)
 
         runCatching {
-            val expectedSha = fetchExpectedSha256(CHECKSUMS_URL, "bootstrap-aarch64.zip")
-            val archiveFile = File(context.cacheDir, "bootstrap-aarch64.zip")
+            val resolvedSha = expectedSha256?.trim()?.takeIf { it.isNotBlank() }
+                ?: fetchExpectedSha256("$cleanUrl.sha256", cleanUrl.substringAfterLast('/'))
+
+            val archiveFile = File(context.cacheDir, "linux_bundle.zip")
+            if (archiveFile.exists()) archiveFile.delete()
 
             _status.value = _status.value.copy(
                 installProgress = 0.1f,
-                statusMessage = "Downloading bootstrap-aarch64.zip..."
+                statusMessage = "Downloading $label..."
             )
-            downloadFile(BOOTSTRAP_URL, archiveFile) { progress ->
+            downloadFile(cleanUrl, archiveFile) { progress ->
                 _status.value = _status.value.copy(
                     installProgress = 0.1f + (progress * 0.55f),
-                    statusMessage = "Downloading bootstrap (${(progress * 100).toInt()}%)..."
+                    statusMessage = "Downloading (${(progress * 100).toInt()}%)..."
                 )
             }
 
-            if (expectedSha != null) {
+            if (resolvedSha != null) {
                 _status.value = _status.value.copy(
                     installProgress = 0.7f,
                     statusMessage = "Verifying SHA-256 checksum..."
                 )
                 val actualSha = sha256Hex(archiveFile)
-                if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                if (!actualSha.equals(resolvedSha, ignoreCase = true)) {
                     archiveFile.delete()
-                    error("SHA-256 mismatch! Expected $expectedSha, got $actualSha")
+                    error("SHA-256 mismatch! Expected $resolvedSha, got $actualSha")
                 }
             }
 
             _status.value = _status.value.copy(
                 installProgress = 0.8f,
-                statusMessage = "Extracting userspace & symlinks..."
+                statusMessage = "Extracting & relocating prefix..."
             )
             val staging = File(rootDir, "usr.staging").apply {
                 deleteRecursively()
@@ -133,16 +156,17 @@ class LinuxBootstrapManager(
 
             markExecutables(File(prefixDir, "bin"))
             markExecutables(File(prefixDir, "libexec"))
+            relocateTermuxPrefix()
 
             val finalState = inspectEnvironment().copy(
                 runState = EnvRunState.RUNNING,
                 installProgress = 1f,
-                statusMessage = "Termux userspace installed & ready"
+                statusMessage = "Environment installed & verified"
             )
             _status.value = finalState
-            logManager.log("LinuxBootstrap", "Bootstrap installed successfully", LogSeverity.SUCCESS)
+            logManager.log("LinuxBootstrap", "Bundle installed successfully", LogSeverity.SUCCESS)
         }.onFailure { err ->
-            val msg = err.localizedMessage ?: "Bootstrap installation failed"
+            val msg = err.localizedMessage ?: "Bundle installation failed"
             _status.value = _status.value.copy(
                 runState = EnvRunState.ERROR,
                 installProgress = 0f,
@@ -200,23 +224,26 @@ class LinuxBootstrapManager(
         logManager.log("LinuxBootstrap", "Environment stopped", LogSeverity.INFO)
     }
 
-    suspend fun runPackageCommand(cmd: String): Result<String> {
+    suspend fun runPackageCommand(cmd: String, sessionId: String? = null): Pair<String?, Result<String>> {
         val bash = File(prefixDir, "bin/bash")
         if (!bash.exists()) {
-            return Result.failure(IllegalStateException("Install Linux userspace first."))
+            return null to Result.failure(IllegalStateException("Install Linux userspace first."))
         }
-        val session = terminalManager.createSession(
+        relocateTermuxPrefixIfNeeded()
+        val sid = sessionId ?: terminalManager.createSession(
             name = "Package Manager",
             environment = EnvironmentKind.TERMUX_USERSPACE,
             workingDir = homeDir.absolutePath
-        )
-        return terminalManager.executeCommand(
-            sessionId = session.id,
+        ).id
+        val env = buildEnvMap() + ("DEBIAN_FRONTEND" to "noninteractive")
+        val res = terminalManager.executeCommand(
+            sessionId = sid,
             command = cmd,
-            timeoutMs = 120_000L,
-            envOverrides = buildEnvMap(),
+            timeoutMs = 180_000L,
+            envOverrides = env,
             shellBinary = bash.absolutePath
         )
+        return sid to res
     }
 
     suspend fun repairEnvironment(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -226,12 +253,48 @@ class LinuxBootstrapManager(
         runCatching {
             markExecutables(File(prefixDir, "bin"))
             markExecutables(File(prefixDir, "libexec"))
+            relocateTermuxPrefix()
             File(prefixDir, "tmp").mkdirs()
             _status.value = inspectEnvironment().copy(
                 runState = EnvRunState.STOPPED,
-                statusMessage = "Permissions and tmp directory repaired"
+                statusMessage = "Permissions, prefix paths and tmp directory repaired"
             )
             logManager.log("LinuxBootstrap", "Environment repaired", LogSeverity.SUCCESS)
+        }
+    }
+
+    private fun relocateTermuxPrefixIfNeeded() {
+        val sources = File(prefixDir, "etc/apt/sources.list")
+        if (sources.exists() && runCatching { sources.readText().contains("/data/data/com.termux") }.getOrDefault(false)) {
+            relocateTermuxPrefix()
+        }
+    }
+
+    private fun relocateTermuxPrefix() {
+        val oldPrefix = "/data/data/com.termux/files/usr"
+        val oldHome = "/data/data/com.termux/files/home"
+        val newPrefix = prefixDir.absolutePath
+        val newHome = homeDir.absolutePath
+
+        val targets = listOf(
+            File(prefixDir, "etc/apt"),
+            File(prefixDir, "etc/dpkg"),
+            File(prefixDir, "bin/pkg"),
+            File(prefixDir, "etc/bash.bashrc"),
+            File(prefixDir, "etc/profile")
+        )
+        targets.forEach { root ->
+            if (!root.exists()) return@forEach
+            root.walkTopDown().filter { it.isFile && it.length() < 512_000L }.forEach { file ->
+                runCatching {
+                    val text = file.readText()
+                    if (text.contains(oldPrefix) || text.contains(oldHome)) {
+                        file.writeText(
+                            text.replace(oldPrefix, newPrefix).replace(oldHome, newHome)
+                        )
+                    }
+                }
+            }
         }
     }
 

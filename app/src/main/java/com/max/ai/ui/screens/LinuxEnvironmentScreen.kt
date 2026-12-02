@@ -163,10 +163,20 @@ fun LinuxEnvironmentScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Button(
-                onClick = { scope.launch { linuxManager.runPackageCommand(pkgInput) } },
+                onClick = {
+                    scope.launch {
+                        val sid = activeSessionId ?: terminalManager.createSession(
+                            "Linux Shell",
+                            if (status.runState == EnvRunState.RUNNING) EnvironmentKind.TERMUX_USERSPACE else EnvironmentKind.NATIVE_ANDROID,
+                            linuxManager.homeDir.absolutePath
+                        ).also { activeSessionId = it.id }.id
+                        linuxManager.runPackageCommand(pkgInput, sessionId = sid)
+                    }
+                },
+                enabled = activeSession?.isRunning != true,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Run Package Command")
+                Text(if (activeSession?.isRunning == true) "Running..." else "Run Package Command")
             }
         }
 
@@ -194,13 +204,22 @@ fun LinuxEnvironmentScreen(
                 Button(
                     onClick = {
                         scope.launch {
+                            val bashFile = java.io.File(linuxManager.prefixDir, "bin/bash")
+                            val useLinux = bashFile.exists()
                             val sid = activeSessionId ?: terminalManager.createSession(
                                 "Shell",
-                                EnvironmentKind.NATIVE_ANDROID
+                                if (useLinux) EnvironmentKind.TERMUX_USERSPACE else EnvironmentKind.NATIVE_ANDROID,
+                                if (useLinux) linuxManager.homeDir.absolutePath else terminalManager.defaultWorkspace.absolutePath
                             ).also { activeSessionId = it.id }.id
-                            terminalManager.executeCommand(sid, cmdInput)
+                            terminalManager.executeCommand(
+                                sessionId = sid,
+                                command = cmdInput,
+                                envOverrides = if (useLinux) linuxManager.buildEnvMap() else emptyMap(),
+                                shellBinary = if (useLinux) bashFile.absolutePath else "/system/bin/sh"
+                            )
                         }
                     },
+                    enabled = activeSession?.isRunning != true,
                     modifier = Modifier.weight(1f)
                 ) { Text("Run Shell") }
 

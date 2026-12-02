@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.max.ai.agent.AgentMode
 import com.max.ai.auth.AuthStatus
+import com.max.ai.bridge.BridgeStatus
 import com.max.ai.core.PermissionSnapshot
 import com.max.ai.env.EnvRunState
 import com.max.ai.env.LinuxEnvironmentStatus
@@ -62,6 +63,7 @@ fun MoreTab(
     selectedMode: AgentMode,
     isTtsEnabled: Boolean,
     authStatus: AuthStatus,
+    bridgeStatus: BridgeStatus,
     linuxStatus: LinuxEnvironmentStatus,
     ubuntuStatus: UbuntuStatus,
     mcpServers: List<McpServerRuntimeState>,
@@ -223,6 +225,21 @@ fun MoreTab(
                 value = agyText,
                 valueDotColor = agyColor,
                 onClick = onOpenAntigravityAccount
+            )
+            IndentedDivider()
+            val (bridgeText, bridgeColor) = when (bridgeStatus) {
+                is BridgeStatus.Running -> "127.0.0.1:${bridgeStatus.port}" to MaxColors.OfflineEmerald
+                is BridgeStatus.Starting -> "Starting" to MaxColors.ActionAmber
+                is BridgeStatus.Error -> "Error" to MaxColors.ErrorRose
+                is BridgeStatus.Stopped -> "Stopped" to MaxColors.TextMuted
+            }
+            MaxChevronRow(
+                icon = Icons.Rounded.Hub,
+                tint = MaxColors.OfflineEmerald,
+                title = "Go Local Bridge",
+                value = bridgeText,
+                valueDotColor = bridgeColor,
+                onClick = { onNavigateRoute(MoreRoute.DASHBOARD) }
             )
             IndentedDivider()
             MaxChevronRow(

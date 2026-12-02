@@ -74,6 +74,7 @@ import com.max.ai.ui.screens.MemoryTab
 import com.max.ai.ui.screens.MoreRoute
 import com.max.ai.ui.screens.MoreTab
 import com.max.ai.ui.screens.PluginManagerScreen
+import com.max.ai.ui.screens.SetupOnboardingScreen
 import com.max.ai.ui.screens.UbuntuManagerScreen
 import com.max.ai.ui.theme.MaxColors
 
@@ -98,6 +99,7 @@ fun MaxAiScreen(
 
     val linuxStatus by app.linuxBootstrapManager.status.collectAsState()
     val ubuntuStatus by app.ubuntuManager.status.collectAsState()
+    val bridgeStatus by app.maxBridgeManager.status.collectAsState()
     val mcpServers by app.mcpServerManager.servers.collectAsState()
     val mcpLogs by app.mcpServerManager.requestLogs.collectAsState()
     val terminalSessions by app.terminalManager.sessions.collectAsState()
@@ -108,6 +110,32 @@ fun MaxAiScreen(
     val pluginLogs by app.pluginManager.pluginLogs.collectAsState()
     val activityLogs by app.activityLogManager.logs.collectAsState()
     val pendingConfirmation by app.confirmationGate.pending.collectAsState()
+
+    val setupPrefs = remember {
+        app.getSharedPreferences("max_setup_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var showOnboarding by remember {
+        mutableStateOf(
+            linuxStatus.runState == com.max.ai.env.EnvRunState.NOT_INSTALLED &&
+                !setupPrefs.getBoolean("setup_skipped", false)
+        )
+    }
+
+    if (showOnboarding) {
+        SetupOnboardingScreen(
+            status = linuxStatus,
+            linuxManager = app.linuxBootstrapManager,
+            onSetupComplete = {
+                setupPrefs.edit().putBoolean("setup_skipped", true).apply()
+                showOnboarding = false
+            },
+            onSkip = {
+                setupPrefs.edit().putBoolean("setup_skipped", true).apply()
+                showOnboarding = false
+            }
+        )
+        return
+    }
 
     val isOnlineReady = authStatus is AuthStatus.Ready && uiState.isOnlineNetworkAvailable
 
@@ -202,6 +230,7 @@ fun MaxAiScreen(
                             selectedMode = uiState.mode,
                             isTtsEnabled = uiState.isTtsEnabled,
                             authStatus = authStatus,
+                            bridgeStatus = bridgeStatus,
                             linuxStatus = linuxStatus,
                             ubuntuStatus = ubuntuStatus,
                             mcpServers = mcpServers,
