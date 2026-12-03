@@ -1,5 +1,6 @@
 package com.max.ai.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,10 +94,29 @@ fun MaxAiScreen(
     onSignOut: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(MaxTab.HOME) }
-    var moreRoute by remember { mutableStateOf(MoreRoute.HUB) }
+    val moreBackStack = remember { mutableStateListOf(MoreRoute.HUB) }
+    val moreRoute = moreBackStack.lastOrNull() ?: MoreRoute.HUB
+    fun pushMoreRoute(route: MoreRoute) {
+        if (moreBackStack.lastOrNull() != route) moreBackStack.add(route)
+    }
+    fun popMoreRoute() {
+        if (moreBackStack.size > 1) {
+            moreBackStack.removeAt(moreBackStack.lastIndex)
+        } else {
+            selectedTab = MaxTab.HOME
+        }
+    }
     var selectedMcpServerId by remember { mutableStateOf<String?>(null) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
+
+    BackHandler(enabled = showAccountSheet || selectedTab != MaxTab.HOME || moreBackStack.size > 1) {
+        when {
+            showAccountSheet -> showAccountSheet = false
+            selectedTab == MaxTab.MORE && moreBackStack.size > 1 -> popMoreRoute()
+            selectedTab != MaxTab.HOME -> selectedTab = MaxTab.HOME
+        }
+    }
 
     val linuxStatus by app.linuxBootstrapManager.status.collectAsState()
     val ubuntuStatus by app.ubuntuManager.status.collectAsState()
@@ -156,8 +177,9 @@ fun MaxAiScreen(
             onAccountClick = { showAccountSheet = true }
         )
 
-        Box(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                when (selectedTab) {
                 MaxTab.HOME -> {
                     HomeTabContent(
                         uiState = uiState,
@@ -171,7 +193,11 @@ fun MaxAiScreen(
                 }
 
                 MaxTab.CHAT -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = 78.dp)
+                    ) {
                         AgentTimeline(
                             messages = uiState.messages,
                             modifier = Modifier.weight(1f)
@@ -241,7 +267,7 @@ fun MaxAiScreen(
                             onModeSelected = onModeSelected,
                             onToggleTts = onToggleTts,
                             onOpenAntigravityAccount = { showAccountSheet = true },
-                            onNavigateRoute = { moreRoute = it }
+                            onNavigateRoute = { pushMoreRoute(it) }
                         )
 
                         MoreRoute.DASHBOARD -> DeveloperDashboardScreen(
@@ -254,8 +280,8 @@ fun MaxAiScreen(
                             tasks = tasks,
                             permissions = permissions,
                             logs = activityLogs,
-                            onBack = { moreRoute = MoreRoute.HUB },
-                            onNavigate = { moreRoute = it }
+                            onBack = { popMoreRoute() },
+                            onNavigate = { pushMoreRoute(it) }
                         )
 
                         MoreRoute.LINUX -> LinuxEnvironmentScreen(
@@ -263,13 +289,13 @@ fun MaxAiScreen(
                             terminalSessions = terminalSessions,
                             linuxManager = app.linuxBootstrapManager,
                             terminalManager = app.terminalManager,
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
 
                         MoreRoute.UBUNTU -> UbuntuManagerScreen(
                             status = ubuntuStatus,
                             ubuntuManager = app.ubuntuManager,
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
 
                         MoreRoute.MCP_DASHBOARD -> McpDashboardScreen(
@@ -277,9 +303,9 @@ fun MaxAiScreen(
                             mcpManager = app.mcpServerManager,
                             onSelectServer = { id ->
                                 selectedMcpServerId = id
-                                moreRoute = MoreRoute.MCP_DETAIL
+                                pushMoreRoute(MoreRoute.MCP_DETAIL)
                             },
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
 
                         MoreRoute.MCP_DETAIL -> {
@@ -289,10 +315,10 @@ fun MaxAiScreen(
                                     server = srv,
                                     requestLogs = mcpLogs,
                                     mcpManager = app.mcpServerManager,
-                                    onBack = { moreRoute = MoreRoute.MCP_DASHBOARD }
+                                    onBack = { popMoreRoute() }
                                 )
                             } else {
-                                moreRoute = MoreRoute.MCP_DASHBOARD
+                                popMoreRoute()
                             }
                         }
 
@@ -300,7 +326,7 @@ fun MaxAiScreen(
                             permissions = permissions,
                             permissionManager = app.permissionManager,
                             mcpManager = app.mcpServerManager,
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
 
                         MoreRoute.JARVIS -> JarvisControlScreen(
@@ -310,35 +336,39 @@ fun MaxAiScreen(
                             jarvisManager = app.jarvisManager,
                             taskManager = app.taskManager,
                             onOrbClick = onOrbClick,
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
 
                         MoreRoute.PLUGINS -> PluginManagerScreen(
                             plugins = plugins,
                             pluginLogs = pluginLogs,
                             pluginManager = app.pluginManager,
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
 
                         MoreRoute.LOGS -> ActivityLogsScreen(
                             logs = activityLogs,
                             logManager = app.activityLogManager,
-                            onBack = { moreRoute = MoreRoute.HUB }
+                            onBack = { popMoreRoute() }
                         )
                     }
                 }
             }
-        }
-
-        FloatingPillNavBar(
-            selectedTab = selectedTab,
-            onTabSelected = { tab ->
-                if (tab == MaxTab.MORE && selectedTab == MaxTab.MORE) {
-                    moreRoute = MoreRoute.HUB
-                }
-                selectedTab = tab
             }
-        )
+
+            FloatingPillNavBar(
+                selectedTab = selectedTab,
+                onTabSelected = { tab ->
+                    if (tab == MaxTab.MORE && selectedTab == MaxTab.MORE) {
+                        while (moreBackStack.size > 1) {
+                            moreBackStack.removeAt(moreBackStack.lastIndex)
+                        }
+                    }
+                    selectedTab = tab
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 
     if (showAccountSheet) {
