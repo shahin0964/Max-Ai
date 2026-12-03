@@ -305,7 +305,7 @@ class LinuxBootstrapManager(
             val txt = aptConf.readText()
             !txt.contains(prefixDir.absolutePath) ||
                 !txt.contains("Acquire::https::CaInfo") ||
-                !txt.contains("Dir::Etc::trustedparts")
+                !txt.contains("Dir::Bin::apt-key")
         }.getOrDefault(true)
         val certPem = File(prefixDir, "etc/tls/cert.pem")
         val needsCert = !certPem.exists() || certPem.length() < 1024L
@@ -372,6 +372,8 @@ class LinuxBootstrapManager(
                 Dir::Log "$newPrefix/var/log/apt";
                 Dir::Bin::dpkg "$newPrefix/bin/dpkg";
                 Dir::Bin::methods "$newPrefix/lib/apt/methods";
+                Dir::Bin::apt-key "$newPrefix/bin/apt-key";
+                Dir::Bin::gpg "$newPrefix/bin/gpgv";
                 DPkg::Options:: "--admindir=$newPrefix/var/lib/dpkg";
                 Acquire::https::CaInfo "${certPem.absolutePath}";
                 Acquire::https::Verify-Peer "true";
