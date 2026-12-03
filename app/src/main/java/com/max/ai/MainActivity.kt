@@ -32,9 +32,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        (application as MaxAiApplication).permissionManager.refresh()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestStorageIfNeeded()
 
         lifecycleScope.launch {
             orchestrator.agyRuntime.openBrowserUrl.collectLatest { url ->
@@ -85,6 +92,18 @@ class MainActivity : ComponentActivity() {
             orchestrator.onOrbTapped()
         } else {
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun requestStorageIfNeeded() {
+        val needed = listOf(
+            Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ).filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (needed.isNotEmpty()) {
+            storagePermissionLauncher.launch(needed.toTypedArray())
         }
     }
 

@@ -76,7 +76,9 @@ class LinuxBootstrapManager(
         "PATH" to "${File(prefixDir, "bin").absolutePath}:/system/bin",
         "LD_LIBRARY_PATH" to File(prefixDir, "lib").absolutePath,
         "TMPDIR" to File(prefixDir, "tmp").apply { mkdirs() }.absolutePath,
-        "SSL_CERT_FILE" to File(prefixDir, "etc/tls/cert.pem").absolutePath
+        "SSL_CERT_FILE" to File(prefixDir, "etc/tls/cert.pem").absolutePath,
+        "APT_CONFIG" to File(prefixDir, "etc/apt/apt.conf").absolutePath,
+        "DPKG_ADMINDIR" to File(prefixDir, "var/lib/dpkg").absolutePath
     )
 
     suspend fun installBootstrap(): Result<Unit> {
@@ -266,14 +268,18 @@ class LinuxBootstrapManager(
     private fun relocateTermuxPrefixIfNeeded() {
         val pkgFile = File(prefixDir, "bin/pkg")
         val sources = File(prefixDir, "etc/apt/sources.list")
+        val aptConf = File(prefixDir, "etc/apt/apt.conf")
         val needsPkgReloc = pkgFile.exists() && runCatching {
             pkgFile.readText().contains("/data/data/com.termux")
         }.getOrDefault(false)
         val needsSourcesReloc = sources.exists() && runCatching {
             sources.readText().contains("/data/data/com.termux")
         }.getOrDefault(false)
+        val needsAptConf = !aptConf.exists() || runCatching {
+            !aptConf.readText().contains(prefixDir.absolutePath)
+        }.getOrDefault(true)
 
-        if (needsPkgReloc || needsSourcesReloc) {
+        if (needsPkgReloc || needsSourcesReloc || needsAptConf) {
             relocateTermuxPrefix()
         }
     }
@@ -294,7 +300,6 @@ class LinuxBootstrapManager(
             root.walkTopDown().filter { it.isFile && it.length() < 512_000L }.forEach { file ->
                 runCatching {
                     val bytes = file.readBytes()
-                    // Skip ELF binaries (0x7F 'E' 'L' 'F')
                     if (bytes.size >= 4 && bytes[0] == 0x7F.toByte() && bytes[1] == 'E'.code.toByte() &&
                         bytes[2] == 'L'.code.toByte() && bytes[3] == 'F'.code.toByte()
                     ) {
@@ -308,6 +313,28 @@ class LinuxBootstrapManager(
                     }
                 }
             }
+        }
+
+        // Write apt.conf so compiled apt binary uses our sandboxed prefix instead of /data/data/com.termux
+        File(prefixDir, "var/lib/apt/lists/partial").mkdirs()
+        File(prefixDir, "var/cache/apt/archives/partial").mkdirs()
+        File(prefixDir, "var/log/apt").mkdirs()
+        File(prefixDir, "etc/apt/apt.conf").apply {
+            parentFile?.mkdirs()
+            writeText(
+                """
+                Dir "$newPrefix";
+                Dir::State "$newPrefix/var/lib/apt";
+                Dir::State::status "$newPrefix/var/lib/dpkg/status";
+                Dir::Cache "$newPrefix/var/cache/apt";
+                Dir::Etc "$newPrefix/etc/apt";
+                Dir::Log "$newPrefix/var/log/apt";
+                Dir::Bin::dpkg "$newPrefix/bin/dpkg";
+                Dir::Bin::methods "$newPrefix/lib/apt/methods";
+                DPkg::Options:: "--admindir=$newPrefix/var/lib/dpkg";
+                Acquire::AllowInsecureRepositories "false";
+                """.trimIndent() + "\n"
+            )
         }
     }
 
