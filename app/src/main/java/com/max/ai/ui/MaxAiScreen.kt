@@ -349,6 +349,10 @@ fun MaxAiScreen(
                         MoreRoute.LOGS -> ActivityLogsScreen(
                             logs = activityLogs,
                             logManager = app.activityLogManager,
+                            onAnalyzeWithAi = { prompt ->
+                                onSubmitText(prompt)
+                                selectedTab = MaxTab.CHAT
+                            },
                             onBack = { popMoreRoute() }
                         )
                     }

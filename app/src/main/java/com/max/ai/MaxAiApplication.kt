@@ -58,6 +58,7 @@ class MaxAiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         activityLogManager = ActivityLogManager(this)
+        installCrashHandler()
         permissionManager = PermissionManager(this)
         confirmationGate = ConfirmationGate(activityLogManager)
         terminalManager = TerminalManager(this, activityLogManager, confirmationGate)
@@ -108,5 +109,21 @@ class MaxAiApplication : Application() {
         maxBridgeManager.stop()
         orchestrator.release()
         super.onTerminate()
+    }
+
+    private fun installCrashHandler() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val trace = android.util.Log.getStackTraceString(throwable)
+                activityLogManager.log(
+                    component = "CrashHandler",
+                    event = "Uncaught crash on ${thread.name}: ${throwable.javaClass.simpleName}",
+                    severity = LogSeverity.ERROR,
+                    details = trace.take(1500)
+                )
+            }
+            previous?.uncaughtException(thread, throwable)
+        }
     }
 }

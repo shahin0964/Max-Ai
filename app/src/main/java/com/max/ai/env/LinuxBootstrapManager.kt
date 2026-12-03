@@ -13,7 +13,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.zip.ZipInputStream
 
 class LinuxBootstrapManager(
@@ -70,16 +72,21 @@ class LinuxBootstrapManager(
 
     private fun _statusOrNull(): LinuxEnvironmentStatus? = runCatching { _status.value }.getOrNull()
 
-    fun buildEnvMap(): Map<String, String> = mapOf(
-        "PREFIX" to prefixDir.absolutePath,
-        "HOME" to homeDir.absolutePath,
-        "PATH" to "${File(prefixDir, "bin").absolutePath}:/system/bin",
-        "LD_LIBRARY_PATH" to File(prefixDir, "lib").absolutePath,
-        "TMPDIR" to File(prefixDir, "tmp").apply { mkdirs() }.absolutePath,
-        "SSL_CERT_FILE" to File(prefixDir, "etc/tls/cert.pem").absolutePath,
-        "APT_CONFIG" to File(prefixDir, "etc/apt/apt.conf").absolutePath,
-        "DPKG_ADMINDIR" to File(prefixDir, "var/lib/dpkg").absolutePath
-    )
+    fun buildEnvMap(): Map<String, String> {
+        val certPem = File(prefixDir, "etc/tls/cert.pem")
+        return mapOf(
+            "PREFIX" to prefixDir.absolutePath,
+            "HOME" to homeDir.absolutePath,
+            "PATH" to "${File(prefixDir, "bin").absolutePath}:/system/bin",
+            "LD_LIBRARY_PATH" to File(prefixDir, "lib").absolutePath,
+            "TMPDIR" to File(prefixDir, "tmp").apply { mkdirs() }.absolutePath,
+            "SSL_CERT_FILE" to certPem.absolutePath,
+            "CURL_CA_BUNDLE" to certPem.absolutePath,
+            "SSL_CERT_DIR" to "/system/etc/security/cacerts",
+            "APT_CONFIG" to File(prefixDir, "etc/apt/apt.conf").absolutePath,
+            "DPKG_ADMINDIR" to File(prefixDir, "var/lib/dpkg").absolutePath
+        )
+    }
 
     suspend fun installBootstrap(): Result<Unit> {
         val expectedSha = withContext(Dispatchers.IO) {
@@ -278,10 +285,13 @@ class LinuxBootstrapManager(
             sources.readText().contains("/data/data/com.termux")
         }.getOrDefault(false)
         val needsAptConf = !aptConf.exists() || runCatching {
-            !aptConf.readText().contains(prefixDir.absolutePath)
+            val txt = aptConf.readText()
+            !txt.contains(prefixDir.absolutePath) || !txt.contains("Acquire::https::CaInfo")
         }.getOrDefault(true)
+        val certPem = File(prefixDir, "etc/tls/cert.pem")
+        val needsCert = !certPem.exists() || certPem.length() < 1024L
 
-        if (needsPkgReloc || needsSourcesReloc || needsAptConf) {
+        if (needsPkgReloc || needsSourcesReloc || needsAptConf || needsCert) {
             markExecutables(File(prefixDir, "lib/apt/methods"))
             relocateTermuxPrefix()
         } else {
@@ -320,7 +330,9 @@ class LinuxBootstrapManager(
             }
         }
 
-        // Write apt.conf so compiled apt binary uses our sandboxed prefix instead of /data/data/com.termux
+        val certPem = ensureCaCertificatesPem()
+
+        // Write apt.conf so compiled apt binary uses our sandboxed prefix & CA bundle instead of /data/data/com.termux
         File(prefixDir, "var/lib/apt/lists/partial").mkdirs()
         File(prefixDir, "var/cache/apt/archives/partial").mkdirs()
         File(prefixDir, "var/log/apt").mkdirs()
@@ -337,10 +349,46 @@ class LinuxBootstrapManager(
                 Dir::Bin::dpkg "$newPrefix/bin/dpkg";
                 Dir::Bin::methods "$newPrefix/lib/apt/methods";
                 DPkg::Options:: "--admindir=$newPrefix/var/lib/dpkg";
+                Acquire::https::CaInfo "${certPem.absolutePath}";
+                Acquire::https::Verify-Peer "true";
+                Acquire::https::Verify-Host "true";
                 Acquire::AllowInsecureRepositories "false";
                 """.trimIndent() + "\n"
             )
         }
+    }
+
+    private fun ensureCaCertificatesPem(): File {
+        val certPem = File(prefixDir, "etc/tls/cert.pem")
+        if (certPem.exists() && certPem.length() > 1024L) {
+            return certPem
+        }
+        val altCert = File(prefixDir, "etc/ssl/certs/ca-certificates.crt")
+        if (altCert.exists() && altCert.length() > 1024L) {
+            certPem.parentFile?.mkdirs()
+            altCert.copyTo(certPem, overwrite = true)
+            return certPem
+        }
+        // Export Android system root CAs so apt/curl HTTPS works without preinstalled ca-certificates
+        runCatching {
+            val ks = KeyStore.getInstance("AndroidCAStore")
+            ks.load(null, null)
+            val sb = StringBuilder()
+            val encoder = Base64.getMimeEncoder(64, "\n".toByteArray())
+            val aliases = ks.aliases()
+            while (aliases.hasMoreElements()) {
+                val alias = aliases.nextElement()
+                val cert = ks.getCertificate(alias) ?: continue
+                sb.appendLine("-----BEGIN CERTIFICATE-----")
+                sb.appendLine(encoder.encodeToString(cert.encoded))
+                sb.appendLine("-----END CERTIFICATE-----")
+            }
+            if (sb.isNotEmpty()) {
+                certPem.parentFile?.mkdirs()
+                certPem.writeText(sb.toString())
+            }
+        }
+        return certPem
     }
 
     suspend fun createBackup(): Result<File> = withContext(Dispatchers.IO) {

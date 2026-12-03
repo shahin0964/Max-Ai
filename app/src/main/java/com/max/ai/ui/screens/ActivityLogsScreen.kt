@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,12 +45,14 @@ import java.util.Locale
 fun ActivityLogsScreen(
     logs: List<ActivityLogEntry>,
     logManager: ActivityLogManager,
+    onAnalyzeWithAi: (String) -> Unit,
     onBack: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var filterSeverity by remember { mutableStateOf<LogSeverity?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val clipboard = LocalClipboardManager.current
 
     val filtered = logs.filter { entry ->
         val matchesSeverity = filterSeverity == null || entry.severity == filterSeverity
@@ -67,6 +71,27 @@ fun ActivityLogsScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(modifier = Modifier.weight(1f)) {
                 ScreenTopBar(title = "Activity & Logs", onBack = onBack)
+            }
+            TextButton(onClick = {
+                val dump = filtered.take(25).joinToString("\n") {
+                    "[${fmt.format(Date(it.timestampMillis))}] [${it.severity}] ${it.component}: ${it.event} ${it.details}".trim()
+                }
+                if (dump.isNotBlank()) clipboard.setText(AnnotatedString(dump))
+            }) {
+                Text("Copy", color = MaxColors.OnlineCyan)
+            }
+            TextButton(onClick = {
+                val errors = filtered.filter { it.severity == LogSeverity.ERROR || it.severity == LogSeverity.WARNING }
+                    .ifEmpty { filtered }
+                    .take(12)
+                    .joinToString("\n") {
+                        "[${it.component}/${it.severity}] ${it.event}: ${it.details}"
+                    }
+                if (errors.isNotBlank()) {
+                    onAnalyzeWithAi("Analyze these Max Ai logs/crashes and explain what went wrong:\n$errors")
+                }
+            }) {
+                Text("Ask AI", color = MaxColors.OfflineEmerald)
             }
             TextButton(onClick = { confirmClear = true }) {
                 Text("Clear", color = MaxColors.ErrorRose)
