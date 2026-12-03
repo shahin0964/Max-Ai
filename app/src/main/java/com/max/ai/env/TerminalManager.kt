@@ -136,11 +136,12 @@ class TerminalManager(
             }
 
             appendOutput(sessionId, "", isRunning = false, exitCode = finished)
+            val tail = outputBuilder.toString().lines().filter { it.isNotBlank() }.takeLast(4).joinToString(" | ")
             logManager.log(
                 "TerminalManager",
                 "Command finished (exit $finished)",
                 if (finished == 0) LogSeverity.SUCCESS else LogSeverity.WARNING,
-                command.take(120)
+                if (finished == 0) command.take(120) else "${command.take(80)} -> $tail"
             )
             outputBuilder.toString().trim()
         }.onFailure { err ->

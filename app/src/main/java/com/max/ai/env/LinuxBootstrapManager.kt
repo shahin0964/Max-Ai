@@ -303,7 +303,9 @@ class LinuxBootstrapManager(
         }.getOrDefault(false)
         val needsAptConf = !aptConf.exists() || runCatching {
             val txt = aptConf.readText()
-            !txt.contains(prefixDir.absolutePath) || !txt.contains("Acquire::https::CaInfo")
+            !txt.contains(prefixDir.absolutePath) ||
+                !txt.contains("Acquire::https::CaInfo") ||
+                !txt.contains("Dir::Etc::trustedparts")
         }.getOrDefault(true)
         val certPem = File(prefixDir, "etc/tls/cert.pem")
         val needsCert = !certPem.exists() || certPem.length() < 1024L
@@ -362,6 +364,11 @@ class LinuxBootstrapManager(
                 Dir::State::status "$newPrefix/var/lib/dpkg/status";
                 Dir::Cache "$newPrefix/var/cache/apt";
                 Dir::Etc "$newPrefix/etc/apt";
+                Dir::Etc::sourcelist "$newPrefix/etc/apt/sources.list";
+                Dir::Etc::sourceparts "$newPrefix/etc/apt/sources.list.d";
+                Dir::Etc::parts "$newPrefix/etc/apt/apt.conf.d";
+                Dir::Etc::trusted "$newPrefix/etc/apt/trusted.gpg";
+                Dir::Etc::trustedparts "$newPrefix/etc/apt/trusted.gpg.d";
                 Dir::Log "$newPrefix/var/log/apt";
                 Dir::Bin::dpkg "$newPrefix/bin/dpkg";
                 Dir::Bin::methods "$newPrefix/lib/apt/methods";
