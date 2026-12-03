@@ -178,6 +178,25 @@ fun LinuxEnvironmentScreen(
             ) {
                 Text(if (activeSession?.isRunning == true) "Running..." else "Run Package Command")
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        val sid = activeSessionId ?: terminalManager.createSession(
+                            "Linux Setup",
+                            EnvironmentKind.TERMUX_USERSPACE,
+                            linuxManager.homeDir.absolutePath
+                        ).also { activeSessionId = it.id }.id
+                        linuxManager.installStandardDevTools(sessionId = sid)
+                    }
+                },
+                enabled = activeSession?.isRunning != true,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("One-Tap Setup: PRoot + Git + Python + Node")
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))

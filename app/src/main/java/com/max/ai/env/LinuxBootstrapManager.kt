@@ -234,6 +234,23 @@ class LinuxBootstrapManager(
         logManager.log("LinuxBootstrap", "Environment stopped", LogSeverity.INFO)
     }
 
+    suspend fun installStandardDevTools(sessionId: String? = null): Pair<String?, Result<String>> {
+        val bash = File(prefixDir, "bin/bash")
+        if (!bash.exists()) {
+            return null to Result.failure(IllegalStateException("Install Linux userspace first."))
+        }
+        relocateTermuxPrefixIfNeeded()
+        // Pin official Termux CDN mirror so apt-get never fails on a dead random mirror
+        File(prefixDir, "etc/apt/sources.list").apply {
+            parentFile?.mkdirs()
+            writeText("deb https://packages.termux.dev/apt/termux-main stable main\n")
+        }
+        val cmd = "apt-get update -y && apt-get install -y -o Dpkg::Options::=\"--force-confold\" proot git python nodejs-lts curl"
+        val res = runPackageCommand(cmd, sessionId = sessionId)
+        refresh()
+        return res
+    }
+
     suspend fun runPackageCommand(cmd: String, sessionId: String? = null): Pair<String?, Result<String>> {
         val bash = File(prefixDir, "bin/bash")
         if (!bash.exists()) {
