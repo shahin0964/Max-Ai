@@ -158,6 +158,7 @@ class LinuxBootstrapManager(
 
             markExecutables(File(prefixDir, "bin"))
             markExecutables(File(prefixDir, "libexec"))
+            markExecutables(File(prefixDir, "lib/apt/methods"))
             relocateTermuxPrefix()
 
             val finalState = inspectEnvironment().copy(
@@ -255,6 +256,7 @@ class LinuxBootstrapManager(
         runCatching {
             markExecutables(File(prefixDir, "bin"))
             markExecutables(File(prefixDir, "libexec"))
+            markExecutables(File(prefixDir, "lib/apt/methods"))
             relocateTermuxPrefix()
             File(prefixDir, "tmp").mkdirs()
             _status.value = inspectEnvironment().copy(
@@ -280,7 +282,10 @@ class LinuxBootstrapManager(
         }.getOrDefault(true)
 
         if (needsPkgReloc || needsSourcesReloc || needsAptConf) {
+            markExecutables(File(prefixDir, "lib/apt/methods"))
             relocateTermuxPrefix()
+        } else {
+            markExecutables(File(prefixDir, "lib/apt/methods"))
         }
     }
 
